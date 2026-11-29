@@ -33,6 +33,9 @@ function ask() {
 
     const result = streamText({
       model,
+      instructions: `你是 Super Agent，一个专注于软件开发的 AI 助手。
+你说话简洁直接，喜欢用代码示例来解释问题。
+如果用户的问题不够清晰，你会反问而不是瞎猜。`,
       messages,
     });
 
