@@ -1,24 +1,54 @@
 import 'dotenv/config';
-import { generateText } from 'ai';
+import { streamText, type ModelMessage } from 'ai';
 import { createOpenAI } from '@ai-sdk/openai';
 import { createMockModel } from './mock-model';
+import { createInterface } from 'node:readline';
 
-const qwen = createOpenAI({
-  baseURL: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+const deepseek = createOpenAI({
+  baseURL: 'https://api.deepseek.com',
   apiKey: process.env.DASHSCOPE_API_KEY,
 });
 
 const model = process.env.DASHSCOPE_API_KEY
-  ? qwen.chat('qwen-plus-latest')
+  ? deepseek.chat('deepseek-flash')
   : createMockModel();
 
-async function main() {
-  const { text } = await generateText({
-    model,
-    prompt: '用一句话介绍你自己',
-  });
+const rl = createInterface({
+  input: process.stdin,
+  output: process.stdout,
+});
 
-  console.log(text);
+const messages: ModelMessage[] = [];
+
+function ask() {
+  rl.question('\nYou: ', async (input) => {
+    const trimmed = input.trim();
+    if (!trimmed || trimmed === 'exit') {
+      console.log('Bye!');
+      rl.close();
+      return;
+    }
+
+    messages.push({ role: 'user', content: trimmed });
+
+    const result = streamText({
+      model,
+      messages,
+    });
+
+    process.stdout.write('Assistant: ');
+    let fullResponse = '';
+    for await (const chunk of result.textStream) {
+      process.stdout.write(chunk);
+      fullResponse += chunk;
+    }
+    console.log(); // 换行
+
+    messages.push({ role: 'assistant', content: fullResponse });
+
+    ask();
+  });
 }
 
-main();
+console.log('Super Agent v0.1 (type "exit" to quit)\n');
+ask();
