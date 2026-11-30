@@ -1,0 +1,657 @@
+{
+	"ts": "2026-11-30T02:47:18.939Z",
+	"type": "session-start",
+	"instructions": "你是 Super Agent，一个有工具调用能力的 AI 助手。\n需要查询信息时，主动使用工具，不要编造数据。\n回答要简洁直接。",
+	"messages": [
+		{
+			"role": "user",
+			"content": "北京天气怎么样？"
+		}
+	]
+}
+{
+	"ts": "2026-11-30T02:47:20.249Z",
+	"type": "step",
+	"step": 1,
+	"request": {
+		"instructions": "你是 Super Agent，一个有工具调用能力的 AI 助手。\n需要查询信息时，主动使用工具，不要编造数据。\n回答要简洁直接。",
+		"messages": [
+			{
+				"role": "user",
+				"content": "北京天气怎么样？"
+			}
+		]
+	},
+	"streamParts": [
+		{
+			"type": "start"
+		},
+		{
+			"type": "start-step",
+			"request": {
+				"url": "https://api.deepseek.com"
+			},
+			"warnings": []
+		},
+		{
+			"type": "tool-input-start",
+			"id": "call_00_pP4QvKCcGbkpLZa9wwHe2362",
+			"toolName": "get_weather",
+			"dynamic": false
+		},
+		{
+			"type": "tool-input-delta",
+			"id": "call_00_pP4QvKCcGbkpLZa9wwHe2362",
+			"delta": "{\""
+		},
+		{
+			"type": "tool-input-delta",
+			"id": "call_00_pP4QvKCcGbkpLZa9wwHe2362",
+			"delta": "city"
+		},
+		{
+			"type": "tool-input-delta",
+			"id": "call_00_pP4QvKCcGbkpLZa9wwHe2362",
+			"delta": "\""
+		},
+		{
+			"type": "tool-input-delta",
+			"id": "call_00_pP4QvKCcGbkpLZa9wwHe2362",
+			"delta": ": \""
+		},
+		{
+			"type": "tool-input-delta",
+			"id": "call_00_pP4QvKCcGbkpLZa9wwHe2362",
+			"delta": "北京"
+		},
+		{
+			"type": "tool-input-delta",
+			"id": "call_00_pP4QvKCcGbkpLZa9wwHe2362",
+			"delta": "\""
+		},
+		{
+			"type": "tool-input-delta",
+			"id": "call_00_pP4QvKCcGbkpLZa9wwHe2362",
+			"delta": "}"
+		},
+		{
+			"type": "text-start",
+			"id": "0"
+		},
+		{
+			"type": "text-end",
+			"id": "0"
+		},
+		{
+			"type": "tool-input-end",
+			"id": "call_00_pP4QvKCcGbkpLZa9wwHe2362"
+		},
+		{
+			"type": "tool-call",
+			"toolCallId": "call_00_pP4QvKCcGbkpLZa9wwHe2362",
+			"toolName": "get_weather",
+			"input": {
+				"city": "北京"
+			}
+		},
+		{
+			"type": "tool-result",
+			"toolCallId": "call_00_pP4QvKCcGbkpLZa9wwHe2362",
+			"toolName": "get_weather",
+			"input": "[Circular]",
+			"output": "晴，15-25°C，东南风 2 级",
+			"dynamic": false
+		},
+		{
+			"type": "finish-step",
+			"finishReason": "tool-calls",
+			"rawFinishReason": "tool_calls",
+			"usage": {
+				"inputTokens": 420,
+				"inputTokenDetails": {
+					"noCacheTokens": 164,
+					"cacheReadTokens": 256
+				},
+				"outputTokens": 51,
+				"outputTokenDetails": {
+					"textTokens": 39,
+					"reasoningTokens": 12
+				},
+				"totalTokens": 471,
+				"raw": {
+					"prompt_tokens": 420,
+					"completion_tokens": 51,
+					"total_tokens": 471,
+					"prompt_tokens_details": {
+						"cached_tokens": 256
+					},
+					"completion_tokens_details": {
+						"reasoning_tokens": 12
+					}
+				}
+			},
+			"performance": {
+				"stepTimeMs": 1248.993,
+				"toolExecutionMs": {
+					"call_00_pP4QvKCcGbkpLZa9wwHe2362": 0.4381999999995969
+				},
+				"responseTimeMs": 1239.1286000000002,
+				"effectiveOutputTokensPerSecond": 41.15795567949928,
+				"outputTokensPerSecond": 341.0173684826393,
+				"inputTokensPerSecond": 385.47101023967025,
+				"effectiveTotalTokensPerSecond": 380.105825981258,
+				"timeToFirstOutputMs": 1089.5761,
+				"timeBetweenOutputChunksMs": {
+					"min": 0.23689999999987776,
+					"p10": 0.23689999999987776,
+					"median": 0.5325000000002547,
+					"avg": 21.15724285714285,
+					"p90": 100.35689999999977,
+					"max": 100.35689999999977
+				}
+			},
+			"providerMetadata": {
+				"openai": {}
+			},
+			"response": {
+				"id": "c4712a91-c018-45ad-9111-2ae517817746",
+				"timestamp": "2026-11-30T02:47:19.000Z",
+				"modelId": "deepseek-flash",
+				"headers": {
+					"access-control-allow-credentials": "true",
+					"cache-control": "no-cache",
+					"connection": "keep-alive",
+					"content-encoding": "br",
+					"content-type": "text/event-stream; charset=utf-8",
+					"date": "Mon, 30 Nov 2026 02:47:18 GMT",
+					"eo-cache-status": "MISS",
+					"eo-log-uuid": "4396004333127730890",
+					"server": "openresty",
+					"strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+					"transfer-encoding": "chunked",
+					"vary": "accept-encoding,origin, access-control-request-method, access-control-request-headers",
+					"x-content-type-options": "nosniff",
+					"x-ds-trace-id": "f32455588ababab932c5f6561d01a716"
+				}
+			}
+		},
+		{
+			"type": "finish",
+			"finishReason": "tool-calls",
+			"rawFinishReason": "tool_calls",
+			"stoppedBy": "stop-condition",
+			"totalUsage": {
+				"inputTokens": 420,
+				"inputTokenDetails": {
+					"noCacheTokens": 164,
+					"cacheReadTokens": 256
+				},
+				"outputTokens": 51,
+				"outputTokenDetails": {
+					"textTokens": 39,
+					"reasoningTokens": 12
+				},
+				"totalTokens": 471,
+				"raw": "[Circular]"
+			}
+		}
+	],
+	"finalStep": {
+		"callId": "call-h63MaFRWFiBsb2kavhZ34Lki",
+		"stepNumber": 0,
+		"model": {
+			"provider": "openai.chat",
+			"modelId": "deepseek-flash"
+		},
+		"runtimeContext": {},
+		"toolsContext": {},
+		"content": [
+			{
+				"type": "text",
+				"text": ""
+			},
+			"[Circular]",
+			"[Circular]"
+		],
+		"finishReason": "tool-calls",
+		"rawFinishReason": "tool_calls",
+		"usage": "[Circular]",
+		"performance": "[Circular]",
+		"warnings": "[Circular]",
+		"request": {
+			"url": "https://api.deepseek.com"
+		},
+		"response": {
+			"id": "c4712a91-c018-45ad-9111-2ae517817746",
+			"timestamp": "2026-11-30T02:47:19.000Z",
+			"modelId": "deepseek-flash",
+			"headers": "[Circular]",
+			"messages": [
+				{
+					"role": "assistant",
+					"content": [
+						{
+							"type": "tool-call",
+							"toolCallId": "call_00_pP4QvKCcGbkpLZa9wwHe2362",
+							"toolName": "get_weather",
+							"input": {
+								"city": "北京"
+							}
+						}
+					]
+				},
+				{
+					"role": "tool",
+					"content": [
+						{
+							"type": "tool-result",
+							"toolCallId": "call_00_pP4QvKCcGbkpLZa9wwHe2362",
+							"toolName": "get_weather",
+							"output": {
+								"type": "text",
+								"value": "晴，15-25°C，东南风 2 级"
+							}
+						}
+					]
+				}
+			]
+		},
+		"providerMetadata": "[Circular]"
+	},
+	"totalUsage": "[Circular]",
+	"continued": true
+}
+{
+	"ts": "2026-11-30T02:47:21.274Z",
+	"type": "step",
+	"step": 2,
+	"request": {
+		"instructions": "你是 Super Agent，一个有工具调用能力的 AI 助手。\n需要查询信息时，主动使用工具，不要编造数据。\n回答要简洁直接。",
+		"messages": [
+			{
+				"role": "user",
+				"content": "北京天气怎么样？"
+			},
+			{
+				"role": "assistant",
+				"content": [
+					{
+						"type": "tool-call",
+						"toolCallId": "call_00_pP4QvKCcGbkpLZa9wwHe2362",
+						"toolName": "get_weather",
+						"input": {
+							"city": "北京"
+						}
+					}
+				]
+			},
+			{
+				"role": "tool",
+				"content": [
+					{
+						"type": "tool-result",
+						"toolCallId": "call_00_pP4QvKCcGbkpLZa9wwHe2362",
+						"toolName": "get_weather",
+						"output": {
+							"type": "text",
+							"value": "晴，15-25°C，东南风 2 级"
+						}
+					}
+				]
+			}
+		]
+	},
+	"streamParts": [
+		{
+			"type": "start"
+		},
+		{
+			"type": "start-step",
+			"request": {
+				"url": "https://api.deepseek.com"
+			},
+			"warnings": []
+		},
+		{
+			"type": "text-start",
+			"id": "0"
+		},
+		{
+			"type": "text-delta",
+			"id": "0",
+			"text": "北京"
+		},
+		{
+			"type": "text-delta",
+			"id": "0",
+			"text": "当前"
+		},
+		{
+			"type": "text-delta",
+			"id": "0",
+			"text": "天气"
+		},
+		{
+			"type": "text-delta",
+			"id": "0",
+			"text": "："
+		},
+		{
+			"type": "text-delta",
+			"id": "0",
+			"text": "晴"
+		},
+		{
+			"type": "text-delta",
+			"id": "0",
+			"text": "，"
+		},
+		{
+			"type": "text-delta",
+			"id": "0",
+			"text": "气温"
+		},
+		{
+			"type": "text-delta",
+			"id": "0",
+			"text": " "
+		},
+		{
+			"type": "text-delta",
+			"id": "0",
+			"text": "15"
+		},
+		{
+			"type": "text-delta",
+			"id": "0",
+			"text": "–"
+		},
+		{
+			"type": "text-delta",
+			"id": "0",
+			"text": "25"
+		},
+		{
+			"type": "text-delta",
+			"id": "0",
+			"text": "°"
+		},
+		{
+			"type": "text-delta",
+			"id": "0",
+			"text": "C"
+		},
+		{
+			"type": "text-delta",
+			"id": "0",
+			"text": "，"
+		},
+		{
+			"type": "text-delta",
+			"id": "0",
+			"text": "东南"
+		},
+		{
+			"type": "text-delta",
+			"id": "0",
+			"text": "风"
+		},
+		{
+			"type": "text-delta",
+			"id": "0",
+			"text": " "
+		},
+		{
+			"type": "text-delta",
+			"id": "0",
+			"text": "2"
+		},
+		{
+			"type": "text-delta",
+			"id": "0",
+			"text": " "
+		},
+		{
+			"type": "text-delta",
+			"id": "0",
+			"text": "级"
+		},
+		{
+			"type": "text-delta",
+			"id": "0",
+			"text": "。"
+		},
+		{
+			"type": "text-delta",
+			"id": "0",
+			"text": "早晚"
+		},
+		{
+			"type": "text-delta",
+			"id": "0",
+			"text": "温差"
+		},
+		{
+			"type": "text-delta",
+			"id": "0",
+			"text": "较大"
+		},
+		{
+			"type": "text-delta",
+			"id": "0",
+			"text": "，"
+		},
+		{
+			"type": "text-delta",
+			"id": "0",
+			"text": "建议"
+		},
+		{
+			"type": "text-delta",
+			"id": "0",
+			"text": "带"
+		},
+		{
+			"type": "text-delta",
+			"id": "0",
+			"text": "件"
+		},
+		{
+			"type": "text-delta",
+			"id": "0",
+			"text": "外套"
+		},
+		{
+			"type": "text-delta",
+			"id": "0",
+			"text": "。"
+		},
+		{
+			"type": "text-end",
+			"id": "0"
+		},
+		{
+			"type": "finish-step",
+			"finishReason": "stop",
+			"rawFinishReason": "stop",
+			"usage": {
+				"inputTokens": 497,
+				"inputTokenDetails": {
+					"noCacheTokens": 241,
+					"cacheReadTokens": 256
+				},
+				"outputTokens": 31,
+				"outputTokenDetails": {
+					"textTokens": 31,
+					"reasoningTokens": 0
+				},
+				"totalTokens": 528,
+				"raw": {
+					"prompt_tokens": 497,
+					"completion_tokens": 31,
+					"total_tokens": 528,
+					"prompt_tokens_details": {
+						"cached_tokens": 256
+					},
+					"completion_tokens_details": {
+						"reasoning_tokens": 0
+					}
+				}
+			},
+			"performance": {
+				"stepTimeMs": 1020.0976,
+				"toolExecutionMs": {},
+				"responseTimeMs": 1019.1615000000002,
+				"effectiveOutputTokensPerSecond": 30.417161558791218,
+				"outputTokensPerSecond": 47.534099583018616,
+				"inputTokensPerSecond": 1354.2304442448058,
+				"effectiveTotalTokensPerSecond": 518.0729452594117,
+				"timeToFirstOutputMs": 366.99810000000025,
+				"timeBetweenOutputChunksMs": {
+					"min": 0.1287000000002081,
+					"p10": 0.15470000000004802,
+					"median": 0.3042000000000371,
+					"avg": 22.45532758620689,
+					"p90": 72.76900000000023,
+					"max": 277.13380000000006
+				}
+			},
+			"providerMetadata": {
+				"openai": {}
+			},
+			"response": {
+				"id": "da8e9036-9716-48d8-8eab-8bb2c60dc4f0",
+				"timestamp": "2026-11-30T02:47:19.000Z",
+				"modelId": "deepseek-flash",
+				"headers": {
+					"access-control-allow-credentials": "true",
+					"cache-control": "no-cache",
+					"connection": "keep-alive",
+					"content-encoding": "br",
+					"content-type": "text/event-stream; charset=utf-8",
+					"date": "Mon, 30 Nov 2026 02:47:19 GMT",
+					"eo-cache-status": "MISS",
+					"eo-log-uuid": "11374412907335551621",
+					"server": "openresty",
+					"strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+					"transfer-encoding": "chunked",
+					"vary": "accept-encoding,origin, access-control-request-method, access-control-request-headers",
+					"x-content-type-options": "nosniff",
+					"x-ds-trace-id": "7d44add47596ee57acaa91b2f1c0cf0d"
+				}
+			}
+		},
+		{
+			"type": "finish",
+			"finishReason": "stop",
+			"rawFinishReason": "stop",
+			"stoppedBy": "model",
+			"totalUsage": {
+				"inputTokens": 497,
+				"inputTokenDetails": {
+					"noCacheTokens": 241,
+					"cacheReadTokens": 256
+				},
+				"outputTokens": 31,
+				"outputTokenDetails": {
+					"textTokens": 31,
+					"reasoningTokens": 0
+				},
+				"totalTokens": 528,
+				"raw": "[Circular]"
+			}
+		}
+	],
+	"finalStep": {
+		"callId": "call-XpuwmA5fEDx9SzHQpFfjrUwA",
+		"stepNumber": 0,
+		"model": {
+			"provider": "openai.chat",
+			"modelId": "deepseek-flash"
+		},
+		"runtimeContext": {},
+		"toolsContext": {},
+		"content": [
+			{
+				"type": "text",
+				"text": "北京当前天气：晴，气温 15–25°C，东南风 2 级。早晚温差较大，建议带件外套。"
+			}
+		],
+		"finishReason": "stop",
+		"rawFinishReason": "stop",
+		"usage": "[Circular]",
+		"performance": "[Circular]",
+		"warnings": "[Circular]",
+		"request": {
+			"url": "https://api.deepseek.com"
+		},
+		"response": {
+			"id": "da8e9036-9716-48d8-8eab-8bb2c60dc4f0",
+			"timestamp": "2026-11-30T02:47:19.000Z",
+			"modelId": "deepseek-flash",
+			"headers": "[Circular]",
+			"messages": [
+				{
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "北京当前天气：晴，气温 15–25°C，东南风 2 级。早晚温差较大，建议带件外套。"
+						}
+					]
+				}
+			]
+		},
+		"providerMetadata": "[Circular]"
+	},
+	"totalUsage": "[Circular]",
+	"continued": false
+}
+{
+	"ts": "2026-11-30T02:47:21.277Z",
+	"type": "session-end",
+	"steps": 2,
+	"stopReason": "natural",
+	"messages": [
+		{
+			"role": "user",
+			"content": "北京天气怎么样？"
+		},
+		{
+			"role": "assistant",
+			"content": [
+				{
+					"type": "tool-call",
+					"toolCallId": "call_00_pP4QvKCcGbkpLZa9wwHe2362",
+					"toolName": "get_weather",
+					"input": {
+						"city": "北京"
+					}
+				}
+			]
+		},
+		{
+			"role": "tool",
+			"content": [
+				{
+					"type": "tool-result",
+					"toolCallId": "call_00_pP4QvKCcGbkpLZa9wwHe2362",
+					"toolName": "get_weather",
+					"output": {
+						"type": "text",
+						"value": "晴，15-25°C，东南风 2 级"
+					}
+				}
+			]
+		},
+		{
+			"role": "assistant",
+			"content": [
+				{
+					"type": "text",
+					"text": "北京当前天气：晴，气温 15–25°C，东南风 2 级。早晚温差较大，建议带件外套。"
+				}
+			]
+		}
+	]
+}
