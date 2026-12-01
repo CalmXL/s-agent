@@ -29,6 +29,11 @@ const BREAKER_THRESHOLD = 10; // 熔断阈值（演示用，生产环境通常�
 
 // --- 指纹计算 ---
 
+/**
+ * 稳定的字符串化
+ * @param value 
+ * @returns 
+ */
 function stableStringify(value: unknown): string {
   if (value === null || typeof value !== 'object') return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`;
@@ -40,6 +45,12 @@ function hash(input: string): string {
   return createHash('sha256').update(input).digest('hex').slice(0, 16);
 }
 
+/**
+ * 哈希工具调用
+ * @param toolName 工具名称 
+ * @param params 参数
+ * @returns 
+ */
 export function hashToolCall(toolName: string, params: unknown): string {
   return `${toolName}:${hash(stableStringify(params))}`;
 }
@@ -78,6 +89,12 @@ export function resetHistory(): void {
 
 // --- 检测器 ---
 
+/**
+ * 获取无进度连击数
+ * @param toolName 工具名称
+ * @param argsHash 参数 hash 
+ * @returns 返回无进度数
+ */
 function getNoProgressStreak(toolName: string, argsHash: string): number {
   let streak = 0;
   let lastResultHash: string | undefined;
