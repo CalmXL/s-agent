@@ -97,9 +97,15 @@ function isInBudgetTestMode(prompt: any[]): boolean {
 
 function makeUsage(prompt: any[]) {
   if (isInBudgetTestMode(prompt)) {
-    return {inputTokens: 3000, outputTokens: 1500, totalTokens: 4500};
+    return {
+      inputTokens: {total: 3000, noCache: undefined, cacheRead: undefined, cacheWrite: undefined},
+      outputTokens: {total: 1500, text: undefined, reasoning: undefined},
+    };
   }
-  return {inputTokens: 300, outputTokens: 200, totalTokens: 500};
+  return {
+    inputTokens: {total: 300, noCache: undefined, cacheRead: undefined, cacheWrite: undefined},
+    outputTokens: {total: 200, text: undefined, reasoning: undefined},
+  };
 }
 
 function createDelayedStream(chunks: any[], delayMs = 30): ReadableStream {
@@ -121,7 +127,7 @@ function createDelayedStream(chunks: any[], delayMs = 30): ReadableStream {
 
 export function createMockModel() {
   return {
-    specificationVersion: 'v2' as const,
+    specificationVersion: 'v4' as const,
     provider: 'mock',
     modelId: 'mock-model',
 
@@ -154,7 +160,7 @@ export function createMockModel() {
               type: 'tool-call' as const,
               toolCallId: `call-${Date.now()}`,
               toolName: intent.toolName,
-              input: intent.args,
+              input: JSON.stringify(intent.args),
             },
           ],
           finishReason: {unified: 'tool-calls' as const, raw: undefined},
