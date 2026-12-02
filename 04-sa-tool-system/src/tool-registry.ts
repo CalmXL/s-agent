@@ -1,4 +1,4 @@
-import { jsonSchema } from 'ai';
+import {jsonSchema} from 'ai';
 
 export interface ToolDefinition {
   name: string;
@@ -16,9 +16,9 @@ export class ToolRegistry {
   private tools = new Map<string, ToolDefinition>();
 
   // 三个状态变量构成一把读写锁
-  private exclusiveLock = false;          // 当前是否有独占锁持有者
-  private concurrentCount = 0;            // 当前共享锁持有数
-  private waitQueue: Array<() => void> = [];  // 阻塞等待中的 resolve 函数
+  private exclusiveLock = false; // 当前是否有独占锁持有者
+  private concurrentCount = 0; // 当前共享锁持有数
+  private waitQueue: Array<() => void> = []; // 阻塞等待中的 resolve 函数
 
   register(...tools: ToolDefinition[]): void {
     for (const tool of tools) {
@@ -37,7 +37,7 @@ export class ToolRegistry {
   // 获取共享锁：只要没人独占就能拿，多个只读工具可以同时持有
   private async acquireConcurrent(): Promise<void> {
     while (this.exclusiveLock) {
-      await new Promise<void>(r => this.waitQueue.push(r));
+      await new Promise<void>((r) => this.waitQueue.push(r));
     }
     this.concurrentCount++;
   }
@@ -50,7 +50,7 @@ export class ToolRegistry {
   // 获取独占锁：必须等所有共享锁释放、且没人持独占
   private async acquireExclusive(): Promise<void> {
     while (this.exclusiveLock || this.concurrentCount > 0) {
-      await new Promise<void>(r => this.waitQueue.push(r));
+      await new Promise<void>((r) => this.waitQueue.push(r));
     }
     this.exclusiveLock = true;
   }
@@ -84,7 +84,7 @@ export class ToolRegistry {
             console.log(`  [并发] ${name} 获取共享锁`);
           } else {
             await registry.acquireExclusive();
-             console.log(`  [串行] ${name} 获取独占锁，等待其他工具完成`);
+            console.log(`  [串行] ${name} 获取独占锁，等待其他工具完成`);
           }
 
           try {
@@ -92,7 +92,6 @@ export class ToolRegistry {
             const text = typeof raw === 'string' ? raw : JSON.stringify(raw, null, 2);
             return truncateResult(text, maxChars);
           } catch (err) {
-
           } finally {
             if (isSafe) {
               registry.releaseConcurrent();
@@ -100,7 +99,6 @@ export class ToolRegistry {
               registry.releaseExclusive();
             }
           }
-        
         },
       };
     }
@@ -110,9 +108,9 @@ export class ToolRegistry {
 
 /**
  * 截断结果 Head/Tail 60/40 分割
- * @param text 
- * @param maxChars 
- * @returns 
+ * @param text
+ * @param maxChars
+ * @returns
  */
 export function truncateResult(text: string, maxChars: number = DEFAULT_MAX_RESULT_CHARS): string {
   if (text.length <= maxChars) return text;

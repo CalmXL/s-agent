@@ -6,16 +6,14 @@ import {createMockModel} from './mock-model';
 import {createInterface} from 'node:readline';
 import {calculatorTool, weatherTool} from './tools/utility-tools';
 import {agentLoop, BudgetState} from './agent-loop';
-import { ToolRegistry } from './tool-registry';
-import { allTools } from './tools';
+import {ToolRegistry} from './tool-registry';
+import {allTools} from './tools';
 
 const deepseek = createOpenAI({
   baseURL: 'https://api.deepseek.com',
   apiKey: process.env.DASHSCOPE_API_KEY,
 });
-const model = process.env.DASHSCOPE_API_KEY
-  ? deepseek.chat('deepseek-flash')
-  : createMockModel();
+const model = process.env.DASHSCOPE_API_KEY1 ? deepseek.chat('deepseek-flash') : createMockModel();
 
 const registry = new ToolRegistry();
 registry.register(...allTools);
@@ -23,10 +21,7 @@ registry.register(...allTools);
 console.log(`已注册 ${registry.getAll().length} 个工具`);
 
 for (const tool of registry.getAll()) {
-  const flags = [
-    tool.isConcurrencySafe ? '可并发' : '串行',
-    tool.isReadOnly ? '只读' : '读写'
-  ].join(', ');
+  const flags = [tool.isConcurrencySafe ? '可并发' : '串行', tool.isReadOnly ? '只读' : '读写'].join(', ');
 
   console.log(` - ${tool.name} (${flags})`);
 }
