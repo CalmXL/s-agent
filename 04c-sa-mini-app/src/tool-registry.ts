@@ -92,6 +92,7 @@ export class ToolRegistry {
             const text = typeof raw === 'string' ? raw : JSON.stringify(raw, null, 2);
             return truncateResult(text, maxChars);
           } catch (err) {
+            throw err;
           } finally {
             if (isSafe) {
               registry.releaseConcurrent();
