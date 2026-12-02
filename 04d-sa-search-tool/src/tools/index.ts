@@ -302,46 +302,47 @@ const MOCK_PAGES: Record<string, string> = {
   // ... 更多预定义页面
 };
 
-export const fetchUrlTool: ToolDefinition = {
-  name: 'fetch_url',
-  description: '抓取指定 URL 的网页内容并转换为纯文本（自动剥离 HTML 标签）',
-  parameters: {
-    type: 'object',
-    properties: {
-      url: {type: 'string', description: '完整 URL，必须以 http:// 或 https:// 开头'},
-    },
-    required: ['url'],
-    additionalProperties: false,
-  },
-  isConcurrencySafe: true, // 只读、可并发——抓多个 URL 时直接并行
-  isReadOnly: true,
-  maxResultChars: 1500, // 网页通常很长，截断兜底
-  execute: async ({url}: {url: string}) => {
-    for (const key of Object.keys(MOCK_PAGES)) {
-      if (url.startsWith(key)) return MOCK_PAGES[key];
-    }
-    try {
-      const res = await fetch(url, {
-        headers: {'User-Agent': 'Mozilla/5.0 SuperAgent'},
-        signal: AbortSignal.timeout(10000),
-      });
-      if (!res.ok) return `请求失败：HTTP ${res.status}`;
-      const html = await res.text();
-      return (
-        html
-          .replace(/<script[\s\S]*?<\/script>/gi, '')
-          .replace(/<style[\s\S]*?<\/style>/gi, '')
-          .replace(/<[^>]+>/g, ' ')
-          .replace(/\s+/g, ' ')
-          .trim() || '页面无文本内容'
-      );
-    } catch (err: any) {
-      return `抓取失败：${err.message}`;
-    }
-  },
-};
+// export const fetchUrlTool: ToolDefinition = {
+//   name: 'fetch_url',
+//   description: '抓取指定 URL 的网页内容并转换为纯文本（自动剥离 HTML 标签）',
+//   parameters: {
+//     type: 'object',
+//     properties: {
+//       url: {type: 'string', description: '完整 URL，必须以 http:// 或 https:// 开头'},
+//     },
+//     required: ['url'],
+//     additionalProperties: false,
+//   },
+//   isConcurrencySafe: true, // 只读、可并发——抓多个 URL 时直接并行
+//   isReadOnly: true,
+//   maxResultChars: 1500, // 网页通常很长，截断兜底
+//   execute: async ({url}: {url: string}) => {
+//     for (const key of Object.keys(MOCK_PAGES)) {
+//       if (url.startsWith(key)) return MOCK_PAGES[key];
+//     }
+//     try {
+//       const res = await fetch(url, {
+//         headers: {'User-Agent': 'Mozilla/5.0 SuperAgent'},
+//         signal: AbortSignal.timeout(10000),
+//       });
+//       if (!res.ok) return `请求失败：HTTP ${res.status}`;
+//       const html = await res.text();
+//       return (
+//         html
+//           .replace(/<script[\s\S]*?<\/script>/gi, '')
+//           .replace(/<style[\s\S]*?<\/style>/gi, '')
+//           .replace(/<[^>]+>/g, ' ')
+//           .replace(/\s+/g, ' ')
+//           .trim() || '页面无文本内容'
+//       );
+//     } catch (err: any) {
+//       return `抓取失败：${err.message}`;
+//     }
+//   },
+// };
 
 import {createServer, type Server} from 'node:http';
+import { pickSearchTool, webFetchTool } from '../search-tool';
 
 let previewServer: Server | null = null;
 
@@ -408,6 +409,8 @@ export const allTools: ToolDefinition[] = [
   globTool,
   grepTool,
   bashTool,
-  fetchUrlTool,
+  // fetchUrlTool,
   startPreviewTool,
+  pickSearchTool(),
+  webFetchTool,
 ];

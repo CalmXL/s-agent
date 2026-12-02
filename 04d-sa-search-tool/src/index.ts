@@ -1,5 +1,5 @@
-import dotenv from 'dotenv';
-dotenv.config({override: true});
+import 'dotenv/config';
+// dotenv.config({override: true});
 import {streamText, type ModelMessage} from 'ai';
 import {createOpenAI} from '@ai-sdk/openai';
 import {createMockModel} from './mock-model';
