@@ -1,5 +1,8 @@
 import {jsonSchema} from 'ai';
 import { MCPClient, MockMCPClient } from './tools/mcp-client';
+import { SDKMCPClient } from './tools/mcp-sdk-client';
+
+type AnyMCPClient = MCPClient | MockMCPClient | SDKMCPClient;
 
 export interface ToolDefinition {
   name: string;
@@ -108,9 +111,9 @@ export class ToolRegistry {
   }
 
   // 增加 MCP 注册能力
-  private mcpClients: Array<MCPClient | MockMCPClient> = [];
+  private mcpClients: AnyMCPClient[] = [];
 
-  async registerMCPServer (serverName: string, client: MCPClient | MockMCPClient):Promise<string[]> {
+  async registerMCPServer (serverName: string, client: AnyMCPClient):Promise<string[]> {
     await client.connect();
     this.mcpClients.push(client);
 
