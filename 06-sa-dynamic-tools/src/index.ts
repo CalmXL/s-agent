@@ -3,7 +3,7 @@ import { type ModelMessage } from "ai";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createMockModel } from "./mock-model.js";
 import { createInterface } from "node:readline";
-import { ToolRegistry } from "./tool-registry.js";
+import { ToolDefinition, ToolRegistry } from "./tool-registry.js";
 import { allTools } from "./tools/index.js";
 import { MCPClient, MockMCPClient } from "./tools/mcp-client.js";
 import { SDKMCPClient } from "./tools/mcp-sdk-client.js";
@@ -22,6 +22,39 @@ const model = process.env.DASHSCOPE_API_KEY
 
 const registry = new ToolRegistry();
 registry.register(...allTools);
+
+// 注册 tool_search 元工具
+const toolSearchTool: ToolDefinition = {
+  name: "tool_search",
+  description:
+    "获取延迟工具的完整定义。传入工具名（从系统提示的延迟工具列表中选取），返回该工具的完整参数 Schema",
+  parameters: {
+    query: {
+      type: "string",
+      description:
+        '工具名，如 "mcp__github__list_issues"。支持逗号分隔多个工具名',
+    },
+    require: true,
+    additionalProperties: false,
+  },
+  isConcurrencySafe: true,
+  isReadOnly: true,
+  execute: async ({ query }: { query: string }) => {
+    const result = registry.searchTools(query);
+
+    if (result.length === 0) {
+      return `没有匹配到 ${query} 的工具`;
+    }
+
+    return result.map(t => ({
+      name: t.name,
+      desription: t.description,
+      paramters: t.parameters
+    }))
+  },
+};
+
+registry.register(toolSearchTool)
 
 async function connectMCP() {
   const githubToken = process.env.GITHUB_PERSONAL_ACCESS_TOKEN;
@@ -108,30 +141,30 @@ async function connectMCPWithSDK() {
 async function main() {
   // MCP_CLIENT=sdk 使用官方 SDK，否则使用手写的 MCPClient
   if (process.env.MCP_CLIENT === "sdk") {
-    console.log("----- sdk -----");
     await connectMCPWithSDK();
   } else {
     await connectMCP();
   }
 
-  console.log(`\n已注册 ${registry.getAll().length} 个工具：`);
-  for (const tool of registry.getAll()) {
-    const isMCP = tool.name.startsWith("mcp__");
-    const flags = [
-      isMCP ? "MCP" : "内置",
-      tool.isConcurrencySafe ? "可并发" : "串行",
-    ].join(", ");
-    console.log(`  - ${tool.name}（${flags}）`);
-  }
+  const allCount = registry.getAll().length;
+  const activeTools = registry.getActiveTool();
+  const estimate = registry.countTokenEstimate();
+
+  console.log(`\n=== 工具统计 ===`);
+  console.log(`  全部工具: ${allCount} 个`);
+  console.log(`  活跃工具: ${activeTools.length} 个（非延迟）`);
+  console.log(`  延迟工具: ${allCount - activeTools.length} 个`);
+  console.log(`  Token 估算: ~${estimate.active} (活跃) + ~${estimate.deferred} (延迟)`);
+
+  const deferredSummary = registry.getDeferredToolSummary();
 
   const messages: ModelMessage[] = [];
   const rl = createInterface({ input: process.stdin, output: process.stdout });
 
-  const SYSTEM = `你是 Super Agent，一个有工具调用能力的 AI 助手。
-你有内置工具和 MCP 工具可用。MCP 工具以 mcp__ 开头，如 mcp__github__list_issues。
-需要查询 GitHub 信息时，使用 mcp__github__ 前缀的工具。
-需要操作本地文件时，使用内置工具。
-回答要简洁直接。`;
+   const SYSTEM = `你是 Super Agent，一个有工具调用能力的 AI 助手。
+你有内置工具和 MCP 工具可用。
+如果你需要的工具不在当前列表中，使用 tool_search 工具搜索可用工具。
+回答要简洁直接。${deferredSummary}`;
 
   function ask() {
     rl.question("\nYou: ", async (input) => {
@@ -149,8 +182,8 @@ async function main() {
     });
   }
 
-  console.log('\nSuper Agent v0.5 — MCP (type "exit" to quit)');
-  console.log('试试："查看 vercel/ai 的 issues"、"搜索 MCP 相关的仓库"\n');
+  console.log('\nSuper Agent v0.6 — Dynamic Tools (type "exit" to quit)');
+  console.log('试试："查看 vercel/ai 的 issues"（会触发 tool_search）\n')
   ask();
 }
 

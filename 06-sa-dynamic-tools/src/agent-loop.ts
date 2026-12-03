@@ -39,6 +39,7 @@ export async function agentLoop(
       ReturnType<typeof streamText>["finalStep"]
     >["response"];
     let stepUsage: Awaited<ReturnType<typeof streamText>["usage"]>;
+    const tools = register.toAISDKFormat();
 
     // 步骤级重试：包裹整个 stream 消费过程
     for (let attempt = 1; ; attempt++) {
@@ -46,7 +47,7 @@ export async function agentLoop(
         const result = await streamText({
           model,
           instructions,
-          tools: register.toAISDKFormat(),
+          tools,
           messages,
           maxRetries: 0,
           onError: (error) => {

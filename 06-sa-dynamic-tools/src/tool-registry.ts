@@ -1,6 +1,6 @@
-import {jsonSchema} from 'ai';
-import { MCPClient, MockMCPClient } from './tools/mcp-client';
-import { SDKMCPClient } from './tools/mcp-sdk-client';
+import { jsonSchema } from "ai";
+import { MCPClient, MockMCPClient } from "./tools/mcp-client";
+import { SDKMCPClient } from "./tools/mcp-sdk-client";
 
 type AnyMCPClient = MCPClient | MockMCPClient | SDKMCPClient;
 
@@ -12,17 +12,24 @@ export interface ToolDefinition {
   isReadOnly?: boolean;
   maxResultChars?: number;
   execute: (input: any) => Promise<unknown>;
+  // 是否延迟加载
+  shouldDefer?: boolean;
+  // 搜索提示词
+  searchHint?: string;
 }
 
 const DEFAULT_MAX_RESULT_CHARS = 3000;
 
 export class ToolRegistry {
   private tools = new Map<string, ToolDefinition>();
+  private mcpClients: Array<MCPClient | MockMCPClient> = [];
 
   // 三个状态变量构成一把读写锁
   private exclusiveLock = false; // 当前是否有独占锁持有者
   private concurrentCount = 0; // 当前共享锁持有数
   private waitQueue: Array<() => void> = []; // 阻塞等待中的 resolve 函数
+
+  private discoveredTools = new Set<string>();
 
   register(...tools: ToolDefinition[]): void {
     for (const tool of tools) {
@@ -73,30 +80,27 @@ export class ToolRegistry {
   // 把我们自定义的 ToolDefinition -> Vercel AI SDK 的工具
   toAISDKFormat(): Record<string, any> {
     const result: Record<string, any> = {};
-    for (const [name, tool] of this.tools) {
+    const activeTools = this.getActiveTool();
+
+    for (const tool of activeTools) {
       const maxChars = tool.maxResultChars;
       const executeFn = tool.execute;
       const isSafe = tool.isConcurrencySafe === true;
-      const registry = this;
+      const registry  = this;
 
-      result[name] = {
-        description: tool.description,
+      result[tool.name] = {
+         description: tool.description,
         inputSchema: jsonSchema(tool.parameters as any),
         execute: async (input: any) => {
           if (isSafe) {
             await registry.acquireConcurrent();
-            console.log(`  [并发] ${name} 获取共享锁`);
           } else {
             await registry.acquireExclusive();
-            console.log(`  [串行] ${name} 获取独占锁，等待其他工具完成`);
           }
-
           try {
             const raw = await executeFn(input);
             const text = typeof raw === 'string' ? raw : JSON.stringify(raw, null, 2);
             return truncateResult(text, maxChars);
-          } catch (err) {
-            throw err;
           } finally {
             if (isSafe) {
               registry.releaseConcurrent();
@@ -105,15 +109,17 @@ export class ToolRegistry {
             }
           }
         },
-      };
+      }
     }
+
+    console.log(`当前注册的工具为: ${Object.keys(result).join(', ')}`);
     return result;
   }
 
-  // 增加 MCP 注册能力
-  private mcpClients: AnyMCPClient[] = [];
-
-  async registerMCPServer (serverName: string, client: AnyMCPClient):Promise<string[]> {
+  async registerMCPServer(
+    serverName: string,
+    client: AnyMCPClient,
+  ): Promise<string[]> {
     await client.connect();
     this.mcpClients.push(client);
 
@@ -134,9 +140,10 @@ export class ToolRegistry {
         isConcurrencySafe: true,
         isReadOnly: true,
         maxResultChars: 3000,
+        shouldDefer: true,
         execute: async (input: any) => {
-          return toolClient.callTool(originName, input)
-        } 
+          return toolClient.callTool(originName, input);
+        },
       });
 
       registered.push(prefixedName);
@@ -145,12 +152,84 @@ export class ToolRegistry {
     return registered;
   }
 
-  async closeAllMCP():Promise<void> {
+  async closeAllMCP(): Promise<void> {
     for (const tool of this.mcpClients) {
       await tool.close();
     }
 
     this.mcpClients = [];
+  }
+
+  searchTools(query: string): ToolDefinition[] {
+    const q = query.trim();
+    const results: ToolDefinition[] = [];
+
+    const names = q.includes(",")
+      ? q
+          .split(",")
+          .map((n) => n.trim())
+          .filter(Boolean)
+      : [q];
+
+    for (const name of names) {
+      const tool = this.tools.get(name);
+
+      if (tool && tool.name !== "tool_search") {
+        results.push(tool);
+        this.discoveredTools.add(tool.name);
+      }
+    }
+
+    return results;
+  }
+
+  getActiveTool(): ToolDefinition[] {
+    return this.getAll().filter((tool) => {
+      if (tool.shouldDefer && !this.discoveredTools.has(tool.name)) {
+        return false;
+      }
+
+      return true;
+    });
+  }
+
+  countTokenEstimate(): { active: number; deferred: number; total: number } {
+    let active = 0;
+    let deferred = 0;
+
+    for (const tool of this.tools.values()) {
+      const schemaSize = JSON.stringify({
+        name: tool.name,
+        description: tool.description,
+        parameters: tool.parameters,
+      }).length;
+
+      const tokens = Math.ceil(schemaSize / 4);
+
+      if (tool.shouldDefer && !this.discoveredTools.has(tool.name)) {
+        deferred += tokens;
+      } else {
+        active += tokens;
+      }
+    }
+
+    return { active, deferred, total: active + deferred };
+  }
+
+  // 提示
+  getDeferredToolSummary(): string {
+    const deferred = this.getAll().filter((tool) => {
+      return tool.shouldDefer && !this.discoveredTools.has(tool.name);
+    });
+
+    if (deferred.length === 0) return "";
+
+    const lines = deferred.map((t) => {
+      const hint = t.searchHint ? ` — ${t.searchHint}` : "";
+      return `  - ${t.name}${hint}`;
+    });
+
+    return `\n以下工具可用，但需要先通过 tool_search 搜索获取完整定义：\n${lines.join("\n")}`;
   }
 }
 
@@ -160,7 +239,10 @@ export class ToolRegistry {
  * @param maxChars
  * @returns
  */
-export function truncateResult(text: string, maxChars: number = DEFAULT_MAX_RESULT_CHARS): string {
+export function truncateResult(
+  text: string,
+  maxChars: number = DEFAULT_MAX_RESULT_CHARS,
+): string {
   if (text.length <= maxChars) return text;
 
   const headSize = Math.floor(maxChars * 0.6);
