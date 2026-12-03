@@ -1,5 +1,5 @@
-import { spawn, type ChildProcess } from 'node:child_process';
-import { createInterface, type Interface } from 'node:readline';
+import {spawn, type ChildProcess} from 'node:child_process';
+import {createInterface, type Interface} from 'node:readline';
 
 interface MCPTool {
   name: string;
@@ -8,7 +8,7 @@ interface MCPTool {
 }
 
 interface MCPCallResult {
-  content: Array<{ type: string; text?: string }>;
+  content: Array<{type: string; text?: string}>;
   isError?: boolean;
 }
 
@@ -16,10 +16,13 @@ export class MCPClient {
   private process: ChildProcess | null = null;
   private rl: Interface | null = null;
   private requestId = 0;
-  private pending = new Map<number, {
-    resolve: (v: any) => void;
-    reject: (e: Error) => void;
-  }>();
+  private pending = new Map<
+    number,
+    {
+      resolve: (v: any) => void;
+      reject: (e: Error) => void;
+    }
+  >();
   private serverName: string;
   private startError: Error | null = null;
   private closed = false;
@@ -30,8 +33,7 @@ export class MCPClient {
     private args: string[],
     private env?: Record<string, string>,
   ) {
-    this.serverName = args[args.length - 1]?.replace(/^@.*\//, '')
-      || 'mcp-server';
+    this.serverName = args[args.length - 1]?.replace(/^@.*\//, '') || 'mcp-server';
   }
 
   private rejectAllPending(err: Error): void {
@@ -48,7 +50,7 @@ export class MCPClient {
 
     this.process = spawn(this.command, this.args, {
       stdio: ['pipe', 'pipe', 'pipe'],
-      env: { ...process.env, ...this.env },
+      env: {...process.env, ...this.env},
       shell: process.platform === 'win32',
     });
 
@@ -63,9 +65,7 @@ export class MCPClient {
       if (this.closed) return;
       const detail = this.stderrOutput.trim();
       const reason = signal ? `signal ${signal}` : `code ${code}`;
-      const msg = detail
-        ? `MCP 进程意外退出 (${reason}): ${detail}`
-        : `MCP 进程意外退出 (${reason})`;
+      const msg = detail ? `MCP 进程意外退出 (${reason}): ${detail}` : `MCP 进程意外退出 (${reason})`;
       const error = new Error(msg);
       this.startError = this.startError ?? error;
       this.rejectAllPending(error);
@@ -78,7 +78,7 @@ export class MCPClient {
       }
     });
 
-    this.rl = createInterface({ input: this.process.stdout! });
+    this.rl = createInterface({input: this.process.stdout!});
     this.rl.on('line', (line) => {
       try {
         const msg = JSON.parse(line);
@@ -86,27 +86,33 @@ export class MCPClient {
           const p = this.pending.get(msg.id)!;
           this.pending.delete(msg.id);
           if (msg.error) {
-            p.reject(new Error(
-              `MCP error ${msg.error.code}: ${msg.error.message}`
-            ));
+            p.reject(new Error(`MCP error ${msg.error.code}: ${msg.error.message}`));
           } else {
             p.resolve(msg.result);
           }
         }
-      } catch { /* ignore non-JSON lines */ }
+      } catch {
+        /* ignore non-JSON lines */
+      }
     });
 
     try {
-      await this.send('initialize', {
-        protocolVersion: '2024-11-05',
-        capabilities: {},
-        clientInfo: { name: 'super-agent', version: '0.5.0' },
-      }, 60000);
+      await this.send(
+        'initialize',
+        {
+          protocolVersion: '2024-11-05',
+          capabilities: {},
+          clientInfo: {name: 's-agent', version: '0.5.0'},
+        },
+        60000,
+      );
 
-      this.process.stdin!.write(JSON.stringify({
-        jsonrpc: '2.0',
-        method: 'notifications/initialized',
-      }) + '\n');
+      this.process.stdin!.write(
+        JSON.stringify({
+          jsonrpc: '2.0',
+          method: 'notifications/initialized',
+        }) + '\n',
+      );
     } catch (err) {
       await this.close();
       throw err;
@@ -123,18 +129,22 @@ export class MCPClient {
       const timeout = setTimeout(() => {
         this.pending.delete(id);
         const detail = this.stderrOutput.trim();
-        const msg = detail
-          ? `MCP request timeout: ${method} (${detail})`
-          : `MCP request timeout: ${method}`;
+        const msg = detail ? `MCP request timeout: ${method} (${detail})` : `MCP request timeout: ${method}`;
         reject(new Error(msg));
       }, timeoutMs);
 
       this.pending.set(id, {
-        resolve: (v: any) => { clearTimeout(timeout); resolve(v); },
-        reject: (e: Error) => { clearTimeout(timeout); reject(e); },
+        resolve: (v: any) => {
+          clearTimeout(timeout);
+          resolve(v);
+        },
+        reject: (e: Error) => {
+          clearTimeout(timeout);
+          reject(e);
+        },
       });
 
-      const msg = JSON.stringify({ jsonrpc: '2.0', id, method, params });
+      const msg = JSON.stringify({jsonrpc: '2.0', id, method, params});
       this.process!.stdin!.write(msg + '\n');
     });
   }
@@ -144,15 +154,12 @@ export class MCPClient {
     return result.tools || [];
   }
 
-  async callTool(
-    name: string, args: Record<string, unknown>
-  ): Promise<string> {
-    const result: MCPCallResult = await this.send(
-      'tools/call', { name, arguments: args }
-    );
-    const texts = (result.content || [])
-      .filter(c => c.type === 'text' && c.text)
-      .map(c => c.text!);
+  async callTool(name: string, args: Record<string, unknown>): Promise<string> {
+    const result: MCPCallResult = await this.send('tools/call', {
+      name,
+      arguments: args,
+    });
+    const texts = (result.content || []).filter((c) => c.type === 'text' && c.text).map((c) => c.text!);
     return texts.join('\n') || '(无返回内容)';
   }
 
@@ -174,8 +181,8 @@ export class MockMCPClient {
         inputSchema: {
           type: 'object',
           properties: {
-            owner: { type: 'string', description: '仓库所有者' },
-            repo: { type: 'string', description: '仓库名称' },
+            owner: {type: 'string', description: '仓库所有者'},
+            repo: {type: 'string', description: '仓库名称'},
           },
           required: ['owner', 'repo'],
         },
@@ -186,7 +193,7 @@ export class MockMCPClient {
         inputSchema: {
           type: 'object',
           properties: {
-            query: { type: 'string', description: '搜索关键词' },
+            query: {type: 'string', description: '搜索关键词'},
           },
           required: ['query'],
         },
@@ -197,9 +204,9 @@ export class MockMCPClient {
         inputSchema: {
           type: 'object',
           properties: {
-            owner: { type: 'string', description: '仓库所有者' },
-            repo: { type: 'string', description: '仓库名称' },
-            path: { type: 'string', description: '文件路径' },
+            owner: {type: 'string', description: '仓库所有者'},
+            repo: {type: 'string', description: '仓库名称'},
+            path: {type: 'string', description: '文件路径'},
           },
           required: ['owner', 'repo', 'path'],
         },
@@ -210,17 +217,52 @@ export class MockMCPClient {
   async callTool(name: string, args: Record<string, unknown>): Promise<string> {
     switch (name) {
       case 'list_issues':
-        return JSON.stringify([
-          { number: 42, title: '支持 MCP 协议接入', state: 'open', labels: ['enhancement'] },
-          { number: 41, title: '循环检测阈值可配置化', state: 'open', labels: ['feature'] },
-          { number: 39, title: 'Token 预算用完后的优雅降级', state: 'closed', labels: ['bug'] },
-        ], null, 2);
+        return JSON.stringify(
+          [
+            {
+              number: 42,
+              title: '支持 MCP 协议接入',
+              state: 'open',
+              labels: ['enhancement'],
+            },
+            {
+              number: 41,
+              title: '循环检测阈值可配置化',
+              state: 'open',
+              labels: ['feature'],
+            },
+            {
+              number: 39,
+              title: 'Token 预算用完后的优雅降级',
+              state: 'closed',
+              labels: ['bug'],
+            },
+          ],
+          null,
+          2,
+        );
       case 'search_repositories':
-        return JSON.stringify([
-          { full_name: 'anthropics/anthropic-sdk-python', stars: 2800, description: 'Anthropic Python SDK' },
-          { full_name: 'vercel/ai', stars: 12000, description: 'AI SDK for TypeScript' },
-          { full_name: 'modelcontextprotocol/servers', stars: 5600, description: 'MCP Servers' },
-        ], null, 2);
+        return JSON.stringify(
+          [
+            {
+              full_name: 'anthropics/anthropic-sdk-python',
+              stars: 2800,
+              description: 'Anthropic Python SDK',
+            },
+            {
+              full_name: 'vercel/ai',
+              stars: 12000,
+              description: 'AI SDK for TypeScript',
+            },
+            {
+              full_name: 'modelcontextprotocol/servers',
+              stars: 5600,
+              description: 'MCP Servers',
+            },
+          ],
+          null,
+          2,
+        );
       case 'get_file_contents':
         return `# README\n\nThis is a mock file content for ${args.owner}/${args.repo}/${args.path}`;
       default:
