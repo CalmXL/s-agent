@@ -108,6 +108,7 @@ async function connectMCPWithSDK() {
 async function main() {
   // MCP_CLIENT=sdk 使用官方 SDK，否则使用手写的 MCPClient
   if (process.env.MCP_CLIENT === "sdk") {
+    console.log("----- sdk -----");
     await connectMCPWithSDK();
   } else {
     await connectMCP();

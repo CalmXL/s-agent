@@ -1,7 +1,12 @@
-import {streamText, type ModelMessage} from 'ai';
-import {detect, recordCall, recordResult, resetHistory} from './loop-detection.js';
-import {calculateDelay, isRetryable, sleep} from './retry.js';
-import { ToolRegistry } from './tool-registry.js';
+import { streamText, type ModelMessage } from "ai";
+import {
+  detect,
+  recordCall,
+  recordResult,
+  resetHistory,
+} from "./loop-detection.js";
+import { calculateDelay, isRetryable, sleep } from "./retry.js";
+import { ToolRegistry } from "./tool-registry.js";
 
 export interface BudgetState {
   used: number;
@@ -27,11 +32,13 @@ export async function agentLoop(
     console.log(`\n--- Step ${step} ---`);
 
     let hasToolCall = false;
-    let fullText = '';
+    let fullText = "";
     let shouldBreak = false;
-    let lastToolCall: {name: string; input: unknown} | null = null;
-    let stepResponse: Awaited<ReturnType<typeof streamText>['finalStep']>['response'];
-    let stepUsage: Awaited<ReturnType<typeof streamText>['usage']>;
+    let lastToolCall: { name: string; input: unknown } | null = null;
+    let stepResponse: Awaited<
+      ReturnType<typeof streamText>["finalStep"]
+    >["response"];
+    let stepUsage: Awaited<ReturnType<typeof streamText>["usage"]>;
 
     // 步骤级重试：包裹整个 stream 消费过程
     for (let attempt = 1; ; attempt++) {
@@ -42,29 +49,33 @@ export async function agentLoop(
           tools: register.toAISDKFormat(),
           messages,
           maxRetries: 0,
-          onError: () => {},
+          onError: (error) => {
+            console.log(error);
+          },
         });
 
         for await (const part of result.stream) {
           switch (part.type) {
-            case 'text-delta':
+            case "text-delta":
               process.stdout.write(part.text);
               fullText += part.text;
               break;
 
-            case 'tool-call': {
+            case "tool-call": {
               hasToolCall = true;
-              lastToolCall = {name: part.toolName, input: part.input};
-              console.log(`  [调用: ${part.toolName}(${JSON.stringify(part.input)})]`);
+              lastToolCall = { name: part.toolName, input: part.input };
+              console.log(
+                `  [调用: ${part.toolName}(${JSON.stringify(part.input)})]`,
+              );
 
               const detection = detect(part.toolName, part.input);
               if (detection.stuck) {
                 console.log(`  ${detection.message}`);
-                if (detection.level === 'critical') {
+                if (detection.level === "critical") {
                   shouldBreak = true;
                 } else {
                   messages.push({
-                    role: 'user' as const,
+                    role: "user" as const,
                     content: `[系统提醒] ${detection.message}。请换一个思路解决问题，不要重复同样的操作。`,
                   });
                 }
@@ -73,10 +84,14 @@ export async function agentLoop(
               break;
             }
 
-            case 'tool-result':
+            case "tool-result":
               console.log(`  [结果: ${JSON.stringify(part.output)}]`);
               if (lastToolCall) {
-                recordResult(lastToolCall.name, lastToolCall.input, part.output);
+                recordResult(
+                  lastToolCall.name,
+                  lastToolCall.input,
+                  part.output,
+                );
               }
               break;
           }
@@ -86,19 +101,22 @@ export async function agentLoop(
         stepUsage = await result.usage;
         break;
       } catch (error) {
+        console.log("🚀 ~ agentLoop ~ error:", error);
         if (attempt > MAX_RETRIES || !isRetryable(error as Error)) throw error;
         const delay = calculateDelay(attempt);
-        console.log(`  [重试] 第 ${attempt}/${MAX_RETRIES} 次失败，${delay}ms 后重试...`);
+        console.log(
+          `  [重试] 第 ${attempt}/${MAX_RETRIES} 次失败，${delay}ms 后重试...`,
+        );
         await sleep(delay);
         hasToolCall = false;
-        fullText = '';
+        fullText = "";
         shouldBreak = false;
         lastToolCall = null;
       }
     }
 
     if (shouldBreak) {
-      console.log('\n[循环检测触发，Agent 已停止]');
+      console.log("\n[循环检测触发，Agent 已停止]");
       break;
     }
 
@@ -111,7 +129,7 @@ export async function agentLoop(
     const pct = Math.round((budget.used / budget.limit) * 100);
     console.log(`  [Token] ${budget.used}/${budget.limit} (${pct}%)`);
     if (budget.used > budget.limit) {
-      console.log('\n[Token 预算耗尽，强制停止]');
+      console.log("\n[Token 预算耗尽，强制停止]");
       break;
     }
 
@@ -120,10 +138,10 @@ export async function agentLoop(
       break;
     }
 
-    console.log('  → 继续下一步...');
+    console.log("  → 继续下一步...");
   }
 
   if (step >= MAX_STEPS) {
-    console.log('\n[达到最大步数限制，强制停止]');
+    console.log("\n[达到最大步数限制，强制停止]");
   }
 }
