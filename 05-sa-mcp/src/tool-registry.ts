@@ -1,4 +1,5 @@
 import {jsonSchema} from 'ai';
+import { MCPClient, MockMCPClient } from './tools/mcp-client';
 
 export interface ToolDefinition {
   name: string;
@@ -104,6 +105,49 @@ export class ToolRegistry {
       };
     }
     return result;
+  }
+
+  // 增加 MCP 注册能力
+  private mcpClients: Array<MCPClient | MockMCPClient> = [];
+
+  async registerMCPServer (serverName: string, client: MCPClient | MockMCPClient):Promise<string[]> {
+    await client.connect();
+    this.mcpClients.push(client);
+
+    const tools = await client.listTools();
+    const registered: string[] = [];
+
+    for (const tool of tools) {
+      const prefixedName = `mcp__${serverName}__${tool.name}`;
+      if (this.tools.has(prefixedName)) continue;
+
+      const toolClient = client;
+      const originName = tool.name;
+
+      this.register({
+        name: prefixedName,
+        description: tool.description,
+        parameters: tool.inputSchema as Record<string, unknown>,
+        isConcurrencySafe: true,
+        isReadOnly: true,
+        maxResultChars: 3000,
+        execute: async (input: any) => {
+          return toolClient.callTool(originName, input)
+        } 
+      });
+
+      registered.push(prefixedName);
+    }
+
+    return registered;
+  }
+
+  async closeAllMCP():Promise<void> {
+    for (const tool of this.mcpClients) {
+      await tool.close();
+    }
+
+    this.mcpClients = [];
   }
 }
 

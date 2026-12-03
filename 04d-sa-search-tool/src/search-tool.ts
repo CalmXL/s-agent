@@ -106,7 +106,6 @@ export const serperSearchTool: ToolDefinition = {
 
 
 export function pickSearchTool(): ToolDefinition {
-  console.log("🚀 ~ pickSearchTool ~ process.env.TAVILY_API_KEY:", process.env.TAVILY_API_KEY)
   if (process.env.TAVILY_API_KEY) return tavilySearchTool;
   if (process.env.SERPER_API_KEY) return serperSearchTool;
   return tavilySearchTool;  // 默认（会提示配 Key）
