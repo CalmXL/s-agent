@@ -3,11 +3,19 @@ import { type ModelMessage } from "ai";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createMockModel } from "./mock-model.js";
 import { createInterface } from "node:readline";
-import { ToolDefinition, ToolRegistry } from "./tools/tool-registry.js";
-import { allTools } from "./tools/index.js";
+import { ToolRegistry } from "./tools/tool-registry.js";
+import { allTools, createToolSearchTool } from "./tools/index.js";
 import { setupMCP } from "./tools/mcp-setup.js";
 import { agentLoop, BudgetState } from "./agent/agent-loop.js";
 import { SessionStore } from "./session/store.js";
+import {
+  coreRules,
+  deferredTools,
+  PromptBuilder,
+  PromptContext,
+  sessionContext,
+  toolGuide,
+} from "./context/prompt-builder.js";
 
 const budget: BudgetState = { used: 0, limit: 15000 };
 
@@ -21,63 +29,19 @@ const model = process.env.DASHSCOPE_API_KEY
   : createMockModel();
 
 const registry = new ToolRegistry();
-registry.register(...allTools);
-
-// 注册 tool_search 元工具
-const toolSearchTool: ToolDefinition = {
-  name: "tool_search",
-  description:
-    "获取延迟工具的完整定义。传入工具名（从系统提示的延迟工具列表中选取），返回该工具的完整参数 Schema",
-  parameters: {
-    query: {
-      type: "string",
-      description:
-        '工具名，如 "mcp__github__list_issues"。支持逗号分隔多个工具名',
-    },
-    require: true,
-    additionalProperties: false,
-  },
-  isConcurrencySafe: true,
-  isReadOnly: true,
-  execute: async ({ query }: { query: string }) => {
-    const result = registry.searchTools(query);
-
-    if (result.length === 0) {
-      return `没有匹配到 ${query} 的工具`;
-    }
-
-    return result.map((t) => ({
-      name: t.name,
-      desription: t.description,
-      paramters: t.parameters,
-    }));
-  },
-};
-
-registry.register(toolSearchTool);
+registry.register(...allTools, createToolSearchTool(registry));
 
 async function main() {
   await setupMCP(registry);
 
-  // const allCount = registry.getAll().length;
-  // const activeTools = registry.getActiveTool();
-  // const estimate = registry.countTokenEstimate();
-
-  // console.log(`\n=== 工具统计 ===`);
-  // console.log(`  全部工具: ${allCount} 个`);
-  // console.log(`  活跃工具: ${activeTools.length} 个（非延迟）`);
-  // console.log(`  延迟工具: ${allCount - activeTools.length} 个`);
-  // console.log(
-  //   `  Token 估算: ~${estimate.active} (活跃) + ~${estimate.deferred} (延迟)`,
-  // );
-
+  const sessionId = "default";
   const deferredSummary = registry.getDeferredToolSummary();
 
   const store = new SessionStore();
   const isContinue =
     process.argv.includes("--continue") || process.argv.includes("-c");
 
-  const messages: ModelMessage[] = [];
+  let messages: ModelMessage[] = [];
   if (isContinue) {
     if (store.exists()) {
       const loaded = store.load();
@@ -87,12 +51,27 @@ async function main() {
       console.log("\n未找到历史对话记录，将开始新对话");
     }
   }
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
 
-  const SYSTEM = `你是 Super Agent，一个有工具调用能力的 AI 助手。
-你有内置工具和 MCP 工具可用。
-如果你需要的工具不在当前列表中，使用 tool_search 工具搜索可用工具。
-回答要简洁直接。${deferredSummary}`;
+  // Prompt Pipe 组装 system prompt
+  const builder = new PromptBuilder()
+    .pipe("coreRules", coreRules())
+    .pipe("toolGuide", toolGuide())
+    .pipe("deferredTools", deferredTools())
+    .pipe("sessionContext", sessionContext());
+
+  const promptCtx: PromptContext = {
+    toolCount: registry.getActiveTool().length,
+    deferredToolSummary: registry.getDeferredToolSummary(),
+    sessionMessageCount: messages.length,
+    sessionId,
+  };
+
+  const SYSTEM = builder.build(promptCtx);
+
+  // Debug: 显示 Prompt Pipe 各模块状态
+  builder.debug(promptCtx);
+
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
 
   function ask() {
     rl.question("\nYou: ", async (input) => {
