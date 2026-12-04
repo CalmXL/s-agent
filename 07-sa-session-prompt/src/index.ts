@@ -8,6 +8,7 @@ import { allTools } from "./tools/index.js";
 import { MCPClient, MockMCPClient } from "./tools/mcp-client.js";
 import { SDKMCPClient } from "./tools/mcp-sdk-client.js";
 import { agentLoop, BudgetState } from "./agent/agent-loop.js";
+import { SessionStore } from "./session/store.js";
 
 const budget: BudgetState = { used: 0, limit: 15000 };
 
@@ -140,27 +141,40 @@ async function connectMCPWithSDK() {
 
 async function main() {
   // MCP_CLIENT=sdk 使用官方 SDK，否则使用手写的 MCPClient
-  if (process.env.MCP_CLIENT === "sdk") {
-    await connectMCPWithSDK();
-  } else {
-    await connectMCP();
-  }
+  // if (process.env.MCP_CLIENT === "sdk") {
+  //   await connectMCPWithSDK();
+  // } else {
+  //   await connectMCP();
+  // }
 
-  const allCount = registry.getAll().length;
-  const activeTools = registry.getActiveTool();
-  const estimate = registry.countTokenEstimate();
+  // const allCount = registry.getAll().length;
+  // const activeTools = registry.getActiveTool();
+  // const estimate = registry.countTokenEstimate();
 
-  console.log(`\n=== 工具统计 ===`);
-  console.log(`  全部工具: ${allCount} 个`);
-  console.log(`  活跃工具: ${activeTools.length} 个（非延迟）`);
-  console.log(`  延迟工具: ${allCount - activeTools.length} 个`);
-  console.log(
-    `  Token 估算: ~${estimate.active} (活跃) + ~${estimate.deferred} (延迟)`,
-  );
+  // console.log(`\n=== 工具统计 ===`);
+  // console.log(`  全部工具: ${allCount} 个`);
+  // console.log(`  活跃工具: ${activeTools.length} 个（非延迟）`);
+  // console.log(`  延迟工具: ${allCount - activeTools.length} 个`);
+  // console.log(
+  //   `  Token 估算: ~${estimate.active} (活跃) + ~${estimate.deferred} (延迟)`,
+  // );
 
   const deferredSummary = registry.getDeferredToolSummary();
 
+  const store = new SessionStore();
+  const isContinue =
+    process.argv.includes("--continue") || process.argv.includes("-c");
+
   const messages: ModelMessage[] = [];
+  if (isContinue) {
+    if (store.exists()) {
+      const loaded = store.load();
+      messages.push(...loaded);
+      console.log(`\n已恢复上次对话（共 ${loaded.length} 条消息）`);
+    } else {
+      console.log("\n未找到历史对话记录，将开始新对话");
+    }
+  }
   const rl = createInterface({ input: process.stdin, output: process.stdout });
 
   const SYSTEM = `你是 Super Agent，一个有工具调用能力的 AI 助手。
@@ -178,8 +192,19 @@ async function main() {
         return;
       }
 
-      messages.push({ role: "user", content: trimmed });
-      await agentLoop(model, registry, messages, SYSTEM, budget);
+      const userMsg: ModelMessage = { role: "user", content: trimmed };
+      messages.push(userMsg);
+      store.append(userMsg);
+
+      const beforeCount = messages.length;
+      try {
+        await agentLoop(model, registry, messages, SYSTEM, budget);
+      } finally {
+        const newMessages = messages.slice(beforeCount);
+        if (newMessages.length > 0) {
+          store.appendAll(newMessages);
+        }
+      }
       ask();
     });
   }

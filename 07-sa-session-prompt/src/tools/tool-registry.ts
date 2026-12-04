@@ -113,7 +113,7 @@ export class ToolRegistry {
       };
     }
 
-    console.log(`当前注册的工具为: ${Object.keys(result).join(", ")}`);
+    // console.log(`当前注册的工具为: ${Object.keys(result).join(", ")}`);
     return result;
   }
 
