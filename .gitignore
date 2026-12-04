@@ -8,6 +8,7 @@ out/
 .next/
 .nuxt/
 .output/
+.sessions/
 
 # 缓存与测试覆盖率
 .cache/

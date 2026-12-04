@@ -5,8 +5,7 @@ import { createMockModel } from "./mock-model.js";
 import { createInterface } from "node:readline";
 import { ToolDefinition, ToolRegistry } from "./tools/tool-registry.js";
 import { allTools } from "./tools/index.js";
-import { MCPClient, MockMCPClient } from "./tools/mcp-client.js";
-import { SDKMCPClient } from "./tools/mcp-sdk-client.js";
+import { setupMCP } from "./tools/mcp-setup.js";
 import { agentLoop, BudgetState } from "./agent/agent-loop.js";
 import { SessionStore } from "./session/store.js";
 
@@ -57,95 +56,8 @@ const toolSearchTool: ToolDefinition = {
 
 registry.register(toolSearchTool);
 
-async function connectMCP() {
-  const githubToken = process.env.GITHUB_PERSONAL_ACCESS_TOKEN;
-
-  let canSpawn = true;
-  try {
-    const { execSync } = await import("node:child_process");
-    execSync("echo test", { stdio: "ignore" });
-  } catch {
-    canSpawn = false;
-  }
-
-  if (githubToken && canSpawn) {
-    console.log("\n连接 GitHub MCP Server...");
-    try {
-      const client = new MCPClient(
-        "pnpm",
-        [
-          "--package=zod@3.25.76",
-          "--package=@modelcontextprotocol/server-github",
-          "dlx",
-          "mcp-server-github",
-        ],
-        { GITHUB_PERSONAL_ACCESS_TOKEN: githubToken },
-      );
-      const tools = await registry.registerMCPServer("github", client);
-      console.log(`  已注册 ${tools.length} 个 MCP 工具`);
-      return;
-    } catch (err) {
-      console.log(
-        `  MCP 连接失败: ${err instanceof Error ? err.message : err}`,
-      );
-      console.log("  降级为 Mock MCP...");
-    }
-  }
-
-  if (!githubToken) {
-    console.log("\n未配置 GITHUB_PERSONAL_ACCESS_TOKEN，使用 Mock MCP");
-  }
-
-  const mockClient = new MockMCPClient();
-  const tools = await registry.registerMCPServer("github", mockClient);
-  console.log(`  已注册 ${tools.length} 个 Mock MCP 工具`);
-}
-
-/**
- * 使用官方 @modelcontextprotocol/sdk 连接 MCP Server
- * 流程与 connectMCP 一致：真实连接失败 / 无 token 时降级为 Mock
- */
-async function connectMCPWithSDK() {
-  const githubToken = process.env.GITHUB_PERSONAL_ACCESS_TOKEN;
-
-  if (githubToken) {
-    console.log("\n[SDK] 连接 GitHub MCP Server...");
-    try {
-      const client = new SDKMCPClient(
-        "pnpm",
-        [
-          "--package=zod@3.25.76",
-          "--package=@modelcontextprotocol/server-github",
-          "dlx",
-          "mcp-server-github",
-        ],
-        { GITHUB_PERSONAL_ACCESS_TOKEN: githubToken },
-      );
-      const tools = await registry.registerMCPServer("github", client);
-      console.log(`  [SDK] 已注册 ${tools.length} 个 MCP 工具`);
-      return;
-    } catch (err) {
-      console.log(
-        `  [SDK] MCP 连接失败: ${err instanceof Error ? err.message : err}`,
-      );
-      console.log("  降级为 Mock MCP...");
-    }
-  } else {
-    console.log("\n未配置 GITHUB_PERSONAL_ACCESS_TOKEN，使用 Mock MCP");
-  }
-
-  const mockClient = new MockMCPClient();
-  const tools = await registry.registerMCPServer("github", mockClient);
-  console.log(`  已注册 ${tools.length} 个 Mock MCP 工具`);
-}
-
 async function main() {
-  // MCP_CLIENT=sdk 使用官方 SDK，否则使用手写的 MCPClient
-  // if (process.env.MCP_CLIENT === "sdk") {
-  //   await connectMCPWithSDK();
-  // } else {
-  //   await connectMCP();
-  // }
+  await setupMCP(registry);
 
   // const allCount = registry.getAll().length;
   // const activeTools = registry.getActiveTool();
