@@ -10,6 +10,11 @@ export function textToolResultOutput(value: string): ToolResultOutput {
   return { type: "text", value };
 }
 
+/**
+ * 将普通字符串包装成符合 AI SDK 规范的文本型工具输出对象 { type: "text", value }。
+ * @param part 
+ * @returns 
+ */
 function contentPartToText(part: ToolResultContentPart): string {
   switch (part.type) {
     case "text":
@@ -30,6 +35,15 @@ function contentPartToText(part: ToolResultContentPart): string {
   }
 }
 
+/**
+ * 将各种结构的 ToolResultOutput 统一转换为纯文本字符串，具体处理包括
+ * text / error-text：直接返回文本值 
+ * json / error-json：用 JSON.stringify 序列化
+ * execution-denied：转为 [execution denied: ...]
+ * content（多模态内容数组）：通过内部函数 contentPartToText 提取文本，并将图片/文件等媒体项转为 [media: ...] 占位符，最后按行拼接。
+ * @param output 
+ * @returns 
+ */
 export function toolResultOutputToText(output: ToolResultOutput): string {
   switch (output.type) {
     case "text":
