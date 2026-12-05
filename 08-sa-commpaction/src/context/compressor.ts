@@ -28,6 +28,21 @@ function estimateTokens(messages: ModelMessage[]): number {
   return Math.ceil(chars / 4);
 }
 
+export interface CompactionConfig {
+  /** 触发压缩的 token 阈值（也是 Layer 1 后决定是否升级到 Layer 2 的阈值） */
+  triggerTokens: number;
+  /** Layer 1 保留最近多少条工具结果 */
+  keepRecentToolResults: number;
+  /** Layer 2 保留最近多少条消息 */
+  keepRecentMessages: number;
+}
+
+export const DEFAULT_COMPACTION_CONFIG: CompactionConfig = {
+  triggerTokens: 4000,
+  keepRecentToolResults: 3,
+  keepRecentMessages: 6,
+};
+
 // ── Layer 1: Microcompact ────────────────────────────
 
 const CLEARABLE_TOOLS = new Set([
@@ -39,9 +54,11 @@ const CLEARABLE_TOOLS = new Set([
   "edit_file",
   "write_file",
 ]);
-const KEEP_RECENT_TOOL_RESULTS = 3;
 
-export function microcompact(messages: ModelMessage[]): {
+export function microcompact(
+  messages: ModelMessage[],
+  keepRecentToolResults = DEFAULT_COMPACTION_CONFIG.keepRecentToolResults,
+): {
   messages: ModelMessage[];
   cleared: number;
 } {
@@ -57,7 +74,7 @@ export function microcompact(messages: ModelMessage[]): {
 
   const toClear = toolResultIndices.slice(
     0,
-    Math.max(0, toolResultIndices.length - KEEP_RECENT_TOOL_RESULTS),
+    Math.max(0, toolResultIndices.length - keepRecentToolResults),
   );
 
   const result = messages.map((msg, idx) => {
@@ -107,9 +124,6 @@ const COMPRESS_PROMPT = `你是一个对话压缩系统。你的任务是把 Age
 - 不要写笼统的概述，只保留具体的、可操作的信息
 - 总长度控制在 800 字以内`;
 
-const CONTEXT_TOKEN_THRESHOLD = 300;
-const KEEP_RECENT_MESSAGES = 6;
-
 export interface CompactionResult {
   messages: ModelMessage[];
   summary: string;
@@ -120,16 +134,22 @@ export async function summarize(
   model: any,
   messages: ModelMessage[],
   existingSummary?: string,
+  config?: Partial<CompactionConfig>,
 ): Promise<CompactionResult> {
+  const triggerTokens =
+    config?.triggerTokens ?? DEFAULT_COMPACTION_CONFIG.triggerTokens;
+  const keepRecentMessages =
+    config?.keepRecentMessages ?? DEFAULT_COMPACTION_CONFIG.keepRecentMessages;
+
   const tokenEstimate = estimateTokens(messages);
   if (
-    tokenEstimate < CONTEXT_TOKEN_THRESHOLD ||
-    messages.length <= KEEP_RECENT_MESSAGES
+    tokenEstimate < triggerTokens ||
+    messages.length <= keepRecentMessages
   ) {
     return { messages, summary: existingSummary || "", compressedCount: 0 };
   }
 
-  const splitIdx = Math.max(0, messages.length - KEEP_RECENT_MESSAGES);
+  const splitIdx = Math.max(0, messages.length - keepRecentMessages);
 
   // Align to user message boundary
   let alignedIdx = splitIdx;

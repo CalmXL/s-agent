@@ -18,9 +18,11 @@ import {
 } from "./context/prompt-builder.js";
 import { textToolResultOutput } from "./context/tool-result-output.js";
 import {
+  DEFAULT_COMPACTION_CONFIG,
   estimateTokens,
   microcompact,
   summarize,
+  type CompactionConfig,
 } from "./context/compressor.js";
 
 const budget: BudgetState = { used: 0, limit: 15000 };
@@ -203,34 +205,55 @@ async function main() {
 
   let summary = "";
 
+  // 演示模式使用较低阈值以展示两层压缩；运行时使用统一的默认阈值
+  const demoCompactionConfig: CompactionConfig = {
+    ...DEFAULT_COMPACTION_CONFIG,
+    triggerTokens: 300,
+  };
+  const runtimeCompactionConfig: CompactionConfig = {
+    ...DEFAULT_COMPACTION_CONFIG,
+  };
+
   // ── 压缩演示 ──
   const beforeTokens = estimateTokens(messages);
   console.log(`\n[压缩前] ${messages.length} 条消息, ~${beforeTokens} tokens`);
 
   // Layer 1: Microcompact
-  const mc = microcompact(messages);
+  const mc = microcompact(messages, demoCompactionConfig.keepRecentToolResults);
   messages = mc.messages;
   const afterMCTokens = estimateTokens(messages);
   console.log(
     `[Layer 1: Microcompact] 清理了 ${mc.cleared} 个工具结果, ~${afterMCTokens} tokens`,
   );
 
-  // Layer 2: LLM Summarization
-  const compResult = await summarize(model, messages, summary);
-  messages = compResult.messages;
-  summary = compResult.summary;
-  const afterSumTokens = estimateTokens(messages);
-  if (compResult.compressedCount > 0) {
-    console.log(
-      `[Layer 2: Summarization] 压缩了 ${compResult.compressedCount} 条消息, ~${afterSumTokens} tokens`,
+  // Layer 2: LLM Summarization（二次阈值判断：仅在 Layer 1 后仍超限时升级）
+  let afterSumTokens = afterMCTokens;
+  if (afterMCTokens >= demoCompactionConfig.triggerTokens) {
+    const compResult = await summarize(
+      model,
+      messages,
+      summary,
+      demoCompactionConfig,
     );
-    console.log(`[摘要预览] ${summary.slice(0, 150)}...`);
+    messages = compResult.messages;
+    summary = compResult.summary;
+    afterSumTokens = estimateTokens(messages);
+    if (compResult.compressedCount > 0) {
+      console.log(
+        `[Layer 2: Summarization] 压缩了 ${compResult.compressedCount} 条消息, ~${afterSumTokens} tokens`,
+      );
+      console.log(`[摘要预览] ${summary.slice(0, 150)}...`);
+    } else {
+      console.log(`[Layer 2: Summarization] 未触发（消息量不够）`);
+    }
   } else {
-    console.log(`[Layer 2: Summarization] 未触发（消息量不够）`);
+    console.log(
+      `[Layer 2: Summarization] 已跳过（Layer 1 后 ~${afterMCTokens} < ${demoCompactionConfig.triggerTokens} tokens）`,
+    );
   }
 
   console.log(
-    `[压缩后] ${messages.length} 条消息, ~${afterSumTokens} tokens (节省 ${beforeTokens - afterSumTokens} tokens`,
+    `[压缩后] ${messages.length} 条消息, ~${afterSumTokens} tokens (节省 ${beforeTokens - afterSumTokens} tokens)`,
   );
 
   // Prompt Pipe 组装 system prompt
@@ -279,19 +302,40 @@ async function main() {
       }
 
       const currentTokens = estimateTokens(messages);
-      if (currentTokens > 4000) {
-        console.log(`\n  [压缩检查] ~${currentTokens} tokens, 触发压缩...`);
-        const mc2 = microcompact(messages);
+      if (currentTokens >= runtimeCompactionConfig.triggerTokens) {
+        console.log(
+          `\n  [压缩检查] ~${currentTokens} >= ${runtimeCompactionConfig.triggerTokens} tokens, 触发压缩...`,
+        );
+        const mc2 = microcompact(
+          messages,
+          runtimeCompactionConfig.keepRecentToolResults,
+        );
         messages = mc2.messages;
-        if (mc2.cleared > 0)
-          console.log(`  [Microcompact] 清理了 ${mc2.cleared} 个工具结果`);
-
-        const comp2 = await summarize(model, messages, summary);
-        if (comp2.compressedCount > 0) {
-          messages = comp2.messages;
-          summary = comp2.summary;
+        const afterMC2Tokens = estimateTokens(messages);
+        if (mc2.cleared > 0) {
           console.log(
-            `  [Summarization] 压缩了 ${comp2.compressedCount} 条消息, ~${estimateTokens(messages)} tokens`,
+            `  [Microcompact] 清理了 ${mc2.cleared} 个工具结果, ~${afterMC2Tokens} tokens`,
+          );
+        }
+
+        // 二次阈值判断：只有 Layer 1 后仍超限时，才升级触发 Layer 2 LLM 摘要
+        if (afterMC2Tokens >= runtimeCompactionConfig.triggerTokens) {
+          const comp2 = await summarize(
+            model,
+            messages,
+            summary,
+            runtimeCompactionConfig,
+          );
+          if (comp2.compressedCount > 0) {
+            messages = comp2.messages;
+            summary = comp2.summary;
+            console.log(
+              `  [Summarization] 压缩了 ${comp2.compressedCount} 条消息, ~${estimateTokens(messages)} tokens`,
+            );
+          }
+        } else {
+          console.log(
+            `  [Summarization] 已跳过（Layer 1 后 ~${afterMC2Tokens} < ${runtimeCompactionConfig.triggerTokens} tokens）`,
           );
         }
       }
