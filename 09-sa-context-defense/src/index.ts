@@ -1,13 +1,9 @@
+import { createOpenAI } from '@ai-sdk/openai';
+import { type ModelMessage } from 'ai';
 import 'dotenv/config';
-import {type ModelMessage} from 'ai';
-import {createOpenAI} from '@ai-sdk/openai';
-import {createMockModel} from './mock-model.js';
-import {createInterface} from 'node:readline';
-import {ToolRegistry} from './tools/tool-registry.js';
-import {allTools, createToolSearchTool} from './tools/index.js';
-import {setupMCP} from './tools/mcp-setup.js';
-import {agentLoop, BudgetState} from './agent/agent-loop.js';
-import {SessionStore} from './session/store.js';
+import { createInterface } from 'node:readline';
+import { agentLoop, BudgetState } from './agent/agent-loop.js';
+import { applyDefense, estimateMessageTokens } from './context/defense.js';
 import {
   coreRules,
   deferredTools,
@@ -16,15 +12,12 @@ import {
   sessionContext,
   toolGuide,
 } from './context/prompt-builder.js';
-import {textToolResultOutput} from './context/tool-result-output.js';
-import {
-  DEFAULT_COMPACTION_CONFIG,
-  estimateTokens,
-  microcompact,
-  summarize,
-  type CompactionConfig,
-} from './context/compressor.js';
-import {applyDefense, estimateMessageTokens, TokenTracker} from './context/defense.js';
+import { textToolResultOutput } from './context/tool-result-output.js';
+import { createMockModel } from './mock-model.js';
+import { SessionStore } from './session/store.js';
+import { allTools, createToolSearchTool } from './tools/index.js';
+import { setupMCP } from './tools/mcp-setup.js';
+import { ToolRegistry } from './tools/tool-registry.js';
 
 const budget: BudgetState = {used: 0, limit: 15000};
 
