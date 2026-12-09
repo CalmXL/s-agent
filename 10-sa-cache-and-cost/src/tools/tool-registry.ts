@@ -80,7 +80,7 @@ export class ToolRegistry {
   // 把我们自定义的 ToolDefinition -> Vercel AI SDK 的工具
   toAISDKFormat(): Record<string, any> {
     const result: Record<string, any> = {};
-    const activeTools = this.getActiveTool();
+    const activeTools = this.getActiveTools();
 
     for (const tool of activeTools) {
       const maxChars = tool.maxResultChars;
@@ -184,7 +184,7 @@ export class ToolRegistry {
     return results;
   }
 
-  getActiveTool(): ToolDefinition[] {
+  getActiveTools(): ToolDefinition[] {
     return this.getAll().filter((tool) => {
       if (tool.shouldDefer && !this.discoveredTools.has(tool.name)) {
         return false;
