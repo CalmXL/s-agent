@@ -23,8 +23,10 @@ import { SessionStore } from './session/store.js';
 import { allTools, createToolSearchTool } from './tools/index.js';
 import { setupMCP } from './tools/mcp-setup.js';
 import { ToolRegistry } from './tools/tool-registry.js';
+import { UsageTracker } from './usage/tracker.js';
 
 const budget: BudgetState = { used: 0, limit: 15000 };
+const tracker = new UsageTracker('.usage/today.jsonl');
 
 const ds = createOpenAI({
   baseURL: 'https://api.deepseek.com',
@@ -355,6 +357,7 @@ async function main() {
         await agentLoop(model, registry, messages, SYSTEM, budget, {
           timestamps: contextState.timestamps,
           tracker: contextState.tracker,
+          usageTracker: tracker,
         });
       } finally {
         const newMessages = messages.slice(beforeLen);

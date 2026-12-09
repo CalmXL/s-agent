@@ -2,6 +2,7 @@ import { streamText, type ModelMessage } from 'ai';
 import { prepareContextForModel } from '../context/context-pipeline.js';
 import { TokenTracker, type DefenseConfig } from '../context/defense.js';
 import { ToolRegistry } from '../tools/tool-registry.js';
+import { normalizeUsage, UsageTracker } from '../usage/tracker.js';
 import { detect, recordCall, recordResult, resetHistory } from './loop-detection.js';
 import { calculateDelay, isRetryable, sleep } from './retry.js';
 
@@ -13,6 +14,7 @@ export interface BudgetState {
 export interface AgentLoopContextOptions {
   timestamps?: Map<number, number>;
   tracker?: TokenTracker;
+  usageTracker?: UsageTracker;
   defenseConfig?: DefenseConfig;
 }
 
@@ -61,6 +63,7 @@ export async function agentLoop(
     let lastToolCall: { name: string; input: unknown } | null = null;
     let stepResponse: Awaited<ReturnType<typeof streamText>['finalStep']>['response'];
     let stepUsage: Awaited<ReturnType<typeof streamText>['usage']>;
+    let stepProviderMetadata: Awaited<ReturnType<typeof streamText>['finalStep']>['providerMetadata'];
     const tools = register.toAISDKFormat();
 
     // 步骤级重试：包裹整个 stream 消费过程
@@ -115,8 +118,10 @@ export async function agentLoop(
           }
         }
 
-        stepResponse = (await result.finalStep).response;
+        const finalStep = await result.finalStep;
+        stepResponse = finalStep.response;
         stepUsage = await result.usage;
+        stepProviderMetadata = finalStep.providerMetadata;
         break;
       } catch (error) {
         console.log('🚀 ~ agentLoop ~ error:', error);
@@ -147,6 +152,20 @@ export async function agentLoop(
     const out = stepUsage.outputTokens ?? 0;
     if (contextOpts?.tracker && inp > 0) {
       contextOpts.tracker.updateFromAPI(inp);
+    }
+
+    // 成本与 Prompt Cache 追踪
+    if (contextOpts?.usageTracker) {
+      const normalized = normalizeUsage({ ...stepUsage, providerMetadata: stepProviderMetadata });
+      const record = contextOpts.usageTracker.record(model?.modelId ?? 'mock-model', normalized);
+      if (normalized.cacheReadTokens > 0) {
+        const totalIn =
+          normalized.inputTokens + normalized.cacheReadTokens + normalized.cacheWriteTokens;
+        const hitPct = totalIn > 0 ? Math.round((normalized.cacheReadTokens / totalIn) * 100) : 0;
+        console.log(
+          `  [Cache 命中] 读取: ${normalized.cacheReadTokens} tokens (${hitPct}%), 写入: ${normalized.cacheWriteTokens} tokens, 未命中: ${normalized.inputTokens} tokens, 本步费用: $${record.cost.toFixed(6)}`,
+        );
+      }
     }
 
     // Token 预算追踪: budget 由调用方持有，跨轮持续累计
