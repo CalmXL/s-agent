@@ -91,6 +91,7 @@ async function main() {
     .pipe("coreRules", coreRules())
     .pipe("toolGuide", toolGuide())
     .pipe("deferredTools", deferredTools())
+    .pipe("memoryContext", () => memoryStore.buildPromptSection())
     .pipe("sessionContext", sessionContext());
 
   const rl = createInterface({ input: process.stdin, output: process.stdout });
