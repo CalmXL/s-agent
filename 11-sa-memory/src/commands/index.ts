@@ -1,5 +1,5 @@
 import type {ModelMessage} from 'ai';
-import type {ToolRegistry} from '../tools/registry.js';
+import type {ToolRegistry} from '../tools/tool-registry.js';
 import type {PromptBuilder, PromptContext} from '../context/prompt-builder.js';
 import type {UsageTracker} from '../usage/tracker.js';
 import type {SessionStore} from '../session/store.js';

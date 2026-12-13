@@ -1,5 +1,6 @@
 import {setCacheEnabled} from '../mock-model.js';
 import {estimateMessageTokens, applyDefense} from '../context/defense.js';
+import {textToolResultOutput} from '../context/tool-result-output.js';
 import type {CommandHandler} from './index.js';
 
 export const debugCommands: CommandHandler[] = [
@@ -37,7 +38,7 @@ export const debugCommands: CommandHandler[] = [
             type: 'tool-result' as const,
             toolCallId: `sim-${i}`,
             toolName: 'read_file',
-            output: bigContent,
+            output: textToolResultOutput(bigContent),
           },
         ],
       });

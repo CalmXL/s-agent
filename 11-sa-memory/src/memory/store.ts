@@ -96,6 +96,22 @@ export class MemoryStore {
   }
 
   /**
+   * 把外部传入的 filename 解析成 `.memory` 目录内的安全路径。
+   *
+   * filename 可能来自模型的工具调用，必须防止路径穿越（如 `../.env`）。
+   * 只允许目录内的普通 `.md` 文件，且不能是索引文件本身；不合法时返回 null。
+   */
+  private resolveMemoryFile(filename: string): string | null {
+    if (!filename || filename !== path.basename(filename)) return null;
+    if (!filename.endsWith('.md') || filename === INDEX_FILE) return null;
+
+    const root = path.resolve(this.memoryDir);
+    const resolved = path.resolve(root, filename);
+    if (path.dirname(resolved) !== root) return null;
+    return resolved;
+  }
+
+  /**
    * 初始化记忆存储结构。
    *
    * 这个方法是幂等的：
@@ -218,7 +234,6 @@ export class MemoryStore {
     const files = fs
       .readdirSync(this.memoryDir)
       .filter((f) => f.endsWith('.md') && f !== INDEX_FILE);
-    console.log("🚀 ~ MemoryStore ~ list ~ files:", files)
 
     for (const file of files) {
       const filePath = path.join(this.memoryDir, file);
@@ -230,8 +245,6 @@ export class MemoryStore {
       }
     }
 
-    
-    console.log("🚀 ~ MemoryStore ~ list ~ entries:", entries)
     return entries;
   }
 
@@ -280,8 +293,8 @@ export class MemoryStore {
    * 避免一次加载过多文本。
    */
   loadFile(filename: string): string | null {
-    const filePath = path.join(this.memoryDir, filename);
-    if (!fs.existsSync(filePath)) return null;
+    const filePath = this.resolveMemoryFile(filename);
+    if (!filePath || !fs.existsSync(filePath)) return null;
     const raw = fs.readFileSync(filePath, 'utf-8');
     return raw.length > MAX_FILE_CHARS
       ? raw.slice(0, MAX_FILE_CHARS) + '\n...(已截断)'
@@ -299,8 +312,8 @@ export class MemoryStore {
    * 5. 返回 true 表示删除成功
    */
   delete(filename: string): boolean {
-    const filePath = path.join(this.memoryDir, filename);
-    if (!fs.existsSync(filePath)) return false;
+    const filePath = this.resolveMemoryFile(filename);
+    if (!filePath || !fs.existsSync(filePath)) return false;
     fs.unlinkSync(filePath);
 
     const indexContent = fs.readFileSync(this.indexPath, 'utf-8');
@@ -365,7 +378,6 @@ export class MemoryStore {
   private parseFrontmatter(raw: string): Omit<MemoryEntry, 'filePath'> | null {
     // 第一段 `---` 和第二段 `---` 之间是元数据，后面是正文。
     const match = raw.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
-    console.log("🚀 ~ MemoryStore ~ parseFrontmatter ~ match:", match)
     if (!match) return null;
 
     const meta: Record<string, string> = {};

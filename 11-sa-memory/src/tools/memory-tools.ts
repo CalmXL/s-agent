@@ -1,5 +1,5 @@
-import type { MemoryStore } from "../memory/store";
-import type { ToolDefinition } from "./registry.js";
+import type { MemoryStore } from "../memory/store.js";
+import type { ToolDefinition } from "./tool-registry.js";
 
 export function createMemoryTool(memoryStore: MemoryStore): ToolDefinition {
   return {
