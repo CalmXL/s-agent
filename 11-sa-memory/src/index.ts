@@ -3,6 +3,10 @@ import { type ModelMessage } from "ai";
 import "dotenv/config";
 import { createInterface } from "node:readline";
 import { agentLoop, BudgetState } from "./agent/agent-loop.js";
+import { contextCommands } from "./commands/context.js";
+import { debugCommands } from "./commands/debug.js";
+import { CommandContext, createDispatcher } from "./commands/index.js";
+import { memoryCommands } from "./commands/memory.js";
 import {
   DEFAULT_COMPACTION_CONFIG,
   type CompactionConfig,
@@ -11,37 +15,22 @@ import {
   handlePostTurnContext,
   type ContextState,
 } from "./context/context-pipeline.js";
-import {
-  applyDefense,
-  estimateMessageTokens,
-  TokenTracker,
-} from "./context/defense.js";
+import { estimateMessageTokens, TokenTracker } from "./context/defense.js";
 import {
   coreRules,
   deferredTools,
   PromptBuilder,
-  PromptContext,
   sessionContext,
   toolGuide,
 } from "./context/prompt-builder.js";
-import { textToolResultOutput } from "./context/tool-result-output.js";
-import { createMockModel, setCacheEnabled } from "./mock-model.js";
+import { MemoryStore } from "./memory/store.js";
+import { createMockModel } from "./mock-model.js";
 import { SessionStore } from "./session/store.js";
 import { allTools, createToolSearchTool } from "./tools/index.js";
 import { setupMCP } from "./tools/mcp-setup.js";
+import { createMemoryTool } from "./tools/memory-tools.js";
 import { ToolRegistry } from "./tools/tool-registry.js";
 import { UsageTracker } from "./usage/tracker.js";
-import {
-  buildContextSnapshot,
-  renderContextView,
-  renderUsageView,
-} from "./context/view.js";
-import { CommandContext, createDispatcher } from "./commands/index.js";
-import { MemoryStore } from "./memory/store.js";
-import { createMemoryTool } from "./tools/memory-tools.js";
-import { debugCommands } from "./commands/debug.js";
-import { contextCommands } from "./commands/context.js";
-import { memoryCommands } from "./commands/memory.js";
 
 const budget: BudgetState = { used: 0, limit: 15000 };
 const tracker = new UsageTracker(".usage/today.jsonl");
