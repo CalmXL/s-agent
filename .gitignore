@@ -24,3 +24,6 @@ yarn-error.log*
 pnpm-debug.log*
 
 .env
+.memory/*
+.sessions/*
+/usage/*

@@ -2,7 +2,7 @@
   "name": "11-memory",
   "version": "1.0.0",
   "description": "",
-  "types": "module",
+  "type": "module",
   "main": "index.js",
   "scripts": {
     "dev": "tsx watch src/index.ts",
@@ -19,7 +19,6 @@
       "onFail": "download"
     }
   },
-  "type": "module",
   "dependencies": {
     "@ai-sdk/openai": "^4.0.125",
     "@modelcontextprotocol/sdk": "^1.32.2",
