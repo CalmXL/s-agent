@@ -11,7 +11,7 @@ const CHARS_PER_TOKEN = 4;
 const TARGET_CHARS = TARGET_TOKENS * CHARS_PER_TOKEN;
 
 export function chunkDocument(source: string, text: string): Chunk[] {
-  const paragraphs = text.split(/\n{2,}/);
+  const paragraphs = text.split(/(?:\r?\n){2,}/);
   const chunks: Chunk[] = [];
   let current = "";
   let idx = 0;

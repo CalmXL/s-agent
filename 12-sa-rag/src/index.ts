@@ -1,7 +1,6 @@
 import { createOpenAI } from "@ai-sdk/openai";
 import { type ModelMessage } from "ai";
 import "dotenv/config";
-import fs from "node:fs";
 import { createInterface } from "node:readline";
 import { agentLoop, BudgetState } from "./agent/agent-loop.js";
 import { contextCommands } from "./commands/context.js";
@@ -26,20 +25,21 @@ import {
 } from "./context/prompt-builder.js";
 import { MemoryStore } from "./memory/store.js";
 import { createMockModel } from "./mock-model.js";
-import { chunkDocument } from "./rag/chunker.js";
+import { SessionStore } from "./session/store.js";
+import { allTools, createToolSearchTool } from "./tools/index.js";
+import { setupMCP } from "./tools/mcp-setup.js";
+import { createMemoryTool } from "./tools/memory-tools.js";
+import { ToolRegistry } from "./tools/tool-registry.js";
+import { UsageTracker } from "./usage/tracker.js";
 import {
   createDashScopeEmbedder,
   createMockEmbedder,
   embed,
 } from "./rag/embedder.js";
-import { SqliteVectorStore } from "./rag/sqlite-store.js";
-import { SessionStore } from "./session/store.js";
-import { allTools, createToolSearchTool } from "./tools/index.js";
-import { setupMCP } from "./tools/mcp-setup.js";
-import { createMemoryTool } from "./tools/memory-tools.js";
 import { createRagTools } from "./tools/rag-tools.js";
-import { ToolRegistry } from "./tools/tool-registry.js";
-import { UsageTracker } from "./usage/tracker.js";
+import { chunkDocument } from "./rag/chunker.js";
+import fs from "node:fs";
+import { SqliteVectorStore } from "./rag/sqlite-store.js";
 
 const budget: BudgetState = { used: 0, limit: 15000 };
 const tracker = new UsageTracker(".usage/today.jsonl");
@@ -197,6 +197,7 @@ async function main() {
         const path = `docs/${f}`;
         const text = fs.readFileSync(path, "utf-8");
         const chunks = chunkDocument(path, text);
+        console.log("🚀 ~ main ~ chunks:", chunks);
         const embeddings = await embed(
           embedFn,
           chunks.map((c) => c.text),

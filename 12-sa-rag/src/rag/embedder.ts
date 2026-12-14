@@ -1,5 +1,4 @@
-const DIMS = 128;
-
+const DIMS = 256;
 export type EmbeddingFn = (texts: string[]) => Promise<number[][]>;
 
 export function createMockEmbedder(): EmbeddingFn {
@@ -29,6 +28,7 @@ export function createDashScopeEmbedder(apiKey: string): EmbeddingFn {
       );
     }
     const data = (await resp.json()) as any;
+    console.log("🚀 ~ createDashScopeEmbedder ~ data:", data);
     return data.data.map((d: any) => d.embedding as number[]);
   };
 }

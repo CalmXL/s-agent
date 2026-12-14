@@ -2,7 +2,7 @@ import Database from "better-sqlite3";
 import * as sqliteVec from "sqlite-vec";
 import type { Chunk } from "./chunker.js";
 import type { StoredChunk } from "./store.js";
-import { embed, type EmbeddingFn } from "./embedder.js";
+import { DIMS, embed, type EmbeddingFn } from "./embedder.js";
 import { mmrSelect, type SearchResult } from "./search.js";
 
 export class SqliteVectorStore {
@@ -28,7 +28,7 @@ export class SqliteVectorStore {
 
       CREATE VIRTUAL TABLE IF NOT EXISTS chunks_vec USING vec0(
         id TEXT PRIMARY KEY,
-        embedding FLOAT[128]
+        embedding FLOAT[${DIMS}]
       );
 
       CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(
