@@ -1,6 +1,7 @@
 import { createOpenAI } from "@ai-sdk/openai";
 import { type ModelMessage } from "ai";
 import "dotenv/config";
+import fs from "node:fs";
 import { createInterface } from "node:readline";
 import { agentLoop, BudgetState } from "./agent/agent-loop.js";
 import { contextCommands } from "./commands/context.js";
@@ -25,10 +26,18 @@ import {
 } from "./context/prompt-builder.js";
 import { MemoryStore } from "./memory/store.js";
 import { createMockModel } from "./mock-model.js";
+import { chunkDocument } from "./rag/chunker.js";
+import {
+  createDashScopeEmbedder,
+  createMockEmbedder,
+  embed,
+} from "./rag/embedder.js";
+import { SqliteVectorStore } from "./rag/sqlite-store.js";
 import { SessionStore } from "./session/store.js";
 import { allTools, createToolSearchTool } from "./tools/index.js";
 import { setupMCP } from "./tools/mcp-setup.js";
 import { createMemoryTool } from "./tools/memory-tools.js";
+import { createRagTools } from "./tools/rag-tools.js";
 import { ToolRegistry } from "./tools/tool-registry.js";
 import { UsageTracker } from "./usage/tracker.js";
 
@@ -52,6 +61,13 @@ registry.register(...allTools, createToolSearchTool(registry));
 const memoryStore = new MemoryStore(".");
 memoryStore.init();
 registry.register(createMemoryTool(memoryStore));
+
+// --- RAG ---------------------------------------
+const vectorStore = new SqliteVectorStore();
+const embedFn = process.env.EMBED_API_KEY
+  ? createDashScopeEmbedder(process.env.EMBED_API_KEY)
+  : createMockEmbedder();
+registry.register(...createRagTools(vectorStore, embedFn));
 
 // --- Commands ----------------------------------
 const dispatch = createDispatcher([
@@ -165,6 +181,35 @@ async function main() {
   }
 
   console.log('Super Agent v0.12 — RAG (type "exit" to quit)');
+  console.log("快捷命令：");
+  console.log("  ingest <path>   — 导入文档到知识��");
+  console.log("  /rag            — 查看知识库状态");
+  console.log("  /memory         — 查看记忆");
+  console.log("  /context        — context 占用矩阵");
+  console.log("  status          — 当前状态");
+  console.log("");
+
+  if (fs.existsSync("docs")) {
+    const files = fs.readdirSync("docs").filter((f) => f.endsWith(".md"));
+    if (files.length > 0) {
+      console.log(`  发现 ${files.length} 个文档，自动导入知识库...`);
+      for (const f of files) {
+        const path = `docs/${f}`;
+        const text = fs.readFileSync(path, "utf-8");
+        const chunks = chunkDocument(path, text);
+        const embeddings = await embed(
+          embedFn,
+          chunks.map((c) => c.text),
+        );
+        vectorStore.addBatch(
+          chunks.map((c, i) => ({ chunk: c, embedding: embeddings[i] })),
+        );
+        console.log(`    ${f} → ${chunks.length} 个片段`);
+      }
+      console.log(`  知识库就绪，共 ${vectorStore.size()} 个片段\n`);
+    }
+  }
+
   ask();
 }
 
