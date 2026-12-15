@@ -55,16 +55,18 @@ export class SqliteVectorStore {
         now,
       );
 
+    this.db.prepare(`DELETE FROM chunks_vec WHERE id = ?`).run(chunk.id);
     this.db
       .prepare(
-        `INSERT OR REPLACE INTO chunks_vec (id, embedding)
+        `INSERT INTO chunks_vec (id, embedding)
       VALUES (?, ?)`,
       )
       .run(chunk.id, Buffer.from(new Float32Array(embedding).buffer));
 
+    this.db.prepare(`DELETE FROM chunks_fts WHERE id = ?`).run(chunk.id);
     this.db
       .prepare(
-        `INSERT OR REPLACE INTO chunks_fts (id, text, source)
+        `INSERT INTO chunks_fts (id, text, source)
       VALUES (?, ?, ?)`,
       )
       .run(chunk.id, chunk.text, chunk.source);
@@ -88,9 +90,8 @@ export class SqliteVectorStore {
       SELECT v.id, v.distance, c.text, c.source, c.chunk_index, c.embedding
       FROM chunks_vec v
       JOIN chunks c ON c.id = v.id
-      WHERE v.embedding MATCH ?
+      WHERE v.embedding MATCH ? AND k = ?
       ORDER BY v.distance
-      LIMIT ?
     `,
       )
       .all(buf, topK) as any[];

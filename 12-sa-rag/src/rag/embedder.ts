@@ -28,7 +28,6 @@ export function createDashScopeEmbedder(apiKey: string): EmbeddingFn {
       );
     }
     const data = (await resp.json()) as any;
-    console.log("🚀 ~ createDashScopeEmbedder ~ data:", data);
     return data.data.map((d: any) => d.embedding as number[]);
   };
 }

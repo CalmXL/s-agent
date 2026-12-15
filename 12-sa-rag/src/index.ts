@@ -41,7 +41,7 @@ import { chunkDocument } from "./rag/chunker.js";
 import fs from "node:fs";
 import { SqliteVectorStore } from "./rag/sqlite-store.js";
 
-const budget: BudgetState = { used: 0, limit: 15000 };
+const budget: BudgetState = { used: 0, limit: 320000 };
 const tracker = new UsageTracker(".usage/today.jsonl");
 
 const ds = createOpenAI({
@@ -189,27 +189,26 @@ async function main() {
   console.log("  status          — 当前状态");
   console.log("");
 
-  if (fs.existsSync("docs")) {
-    const files = fs.readdirSync("docs").filter((f) => f.endsWith(".md"));
-    if (files.length > 0) {
-      console.log(`  发现 ${files.length} 个文档，自动导入知识库...`);
-      for (const f of files) {
-        const path = `docs/${f}`;
-        const text = fs.readFileSync(path, "utf-8");
-        const chunks = chunkDocument(path, text);
-        console.log("🚀 ~ main ~ chunks:", chunks);
-        const embeddings = await embed(
-          embedFn,
-          chunks.map((c) => c.text),
-        );
-        vectorStore.addBatch(
-          chunks.map((c, i) => ({ chunk: c, embedding: embeddings[i] })),
-        );
-        console.log(`    ${f} → ${chunks.length} 个片段`);
-      }
-      console.log(`  知识库就绪，共 ${vectorStore.size()} 个片段\n`);
-    }
-  }
+  // if (fs.existsSync("docs")) {
+  //   const files = fs.readdirSync("docs").filter((f) => f.endsWith(".md"));
+  //   if (files.length > 0) {
+  //     console.log(`  发现 ${files.length} 个文档，自动导入知识库...`);
+  //     for (const f of files) {
+  //       const path = `docs/${f}`;
+  //       const text = fs.readFileSync(path, "utf-8");
+  //       const chunks = chunkDocument(path, text);
+  //       const embeddings = await embed(
+  //         embedFn,
+  //         chunks.map((c) => c.text),
+  //       );
+  //       vectorStore.addBatch(
+  //         chunks.map((c, i) => ({ chunk: c, embedding: embeddings[i] })),
+  //       );
+  //       console.log(`    ${f} → ${chunks.length} 个片段`);
+  //     }
+  //     console.log(`  知识库就绪，共 ${vectorStore.size()} 个片段\n`);
+  //   }
+  // }
 
   ask();
 }
