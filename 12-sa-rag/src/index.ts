@@ -40,6 +40,7 @@ import { createRagTools } from "./tools/rag-tools.js";
 import { chunkDocument } from "./rag/chunker.js";
 import fs from "node:fs";
 import { SqliteVectorStore } from "./rag/sqlite-store.js";
+import { ragCommands } from "./commands/rag.js";
 
 const budget: BudgetState = { used: 0, limit: 320000 };
 const tracker = new UsageTracker(".usage/today.jsonl");
@@ -74,6 +75,7 @@ const dispatch = createDispatcher([
   ...debugCommands,
   ...contextCommands,
   ...memoryCommands,
+  ...ragCommands,
 ]);
 
 async function main() {
@@ -131,6 +133,7 @@ async function main() {
         makePromptCtx,
         ask,
         memoryStore,
+        vectorStore,
       };
 
       const handled = dispatch(trimmed, ctx);
