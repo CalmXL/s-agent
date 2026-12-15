@@ -1,4 +1,0 @@
-{"ts":1797128258521,"model":"deepseek-flash","cost":0.000230748,"inputTokens":149,"outputTokens":148,"cacheReadTokens":1408,"cacheWriteTokens":0}
-{"ts":1797128259115,"model":"deepseek-flash","cost":0.00009261599999999998,"inputTokens":194,"outputTokens":21,"cacheReadTokens":1536,"cacheWriteTokens":0}
-{"ts":1797128275516,"model":"deepseek-flash","cost":0.0006066,"inputTokens":1790,"outputTokens":58,"cacheReadTokens":0,"cacheWriteTokens":0}
-{"ts":1797128276148,"model":"deepseek-flash","cost":0.00012098399999999999,"inputTokens":222,"outputTokens":37,"cacheReadTokens":1664,"cacheWriteTokens":0}
