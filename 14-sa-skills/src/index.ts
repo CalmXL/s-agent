@@ -31,11 +31,19 @@ import { setupMCP } from "./tools/mcp-setup.js";
 import { createMemoryTool } from "./tools/memory-tools.js";
 import { ToolRegistry } from "./tools/tool-registry.js";
 import { UsageTracker } from "./usage/tracker.js";
-import { createDashScopeEmbedder, createMockEmbedder } from "./rag/embedder.js";
+import {
+  createDashScopeEmbedder,
+  createMockEmbedder,
+  embed,
+} from "./rag/embedder.js";
 import { createRagTools } from "./tools/rag-tools.js";
 import { SqliteVectorStore } from "./rag/sqlite-store.js";
 import { ragCommands } from "./commands/rag.js";
 import { dreamCommands } from "./commands/dream.js";
+import { SkillLoader } from "./skills/loader.js";
+import fs from "node:fs";
+import { chunkDocument } from "./rag/chunker.js";
+import { ragContext } from "./context/prompt-pipes.js";
 
 const budget: BudgetState = { used: 0, limit: 320000 };
 const tracker = new UsageTracker(".usage/today.jsonl");
@@ -64,6 +72,11 @@ const embedFn = process.env.EMBED_API_KEY
   ? createDashScopeEmbedder(process.env.EMBED_API_KEY)
   : createMockEmbedder();
 registry.register(...createRagTools(vectorStore, embedFn));
+
+// --- skills ------------------------------------
+const skillLoader = new SkillLoader(".");
+const loadedSkills = skillLoader.load();
+const activeSkills = new Set<string>();
 
 // --- Commands ----------------------------------
 const dispatch = createDispatcher([
@@ -95,6 +108,8 @@ async function main() {
     .pipe("toolGuide", toolGuide())
     .pipe("deferredTools", deferredTools())
     .pipe("memoryContext", () => memoryStore.buildPromptSection())
+    .pipe("ragContext", ragContext(vectorStore))
+    .pipe("skillContext", () => skillLoader.buildPromptSection(activeSkills))
     .pipe("sessionContext", sessionContext());
 
   const rl = createInterface({ input: process.stdin, output: process.stdout });
@@ -181,16 +196,24 @@ async function main() {
     });
   }
 
-  console.log('Super Agent v0.14 — SKILLS (type "exit" to quit)');
+  console.log('Super Agent v0.14 — Skills (type "exit" to quit)');
   console.log("快捷命令：");
-  console.log("  ingest <path>   — 导入文档到知识库");
-  console.log("  /rag            — 查看知识库状态");
+  console.log("  /skill          — 查看可用的 skills");
+  console.log("  /skill load X   — 激活一个 skill");
+  console.log("  /code-review    — 直接激活并执行 code-review skill");
   console.log("  /memory         — 查看记忆");
-  console.log("  /lint           — 检查记忆库健康度");
-  console.log("  /dream          — 自动整理记忆库");
+  console.log("  /lint           — 扫描记忆库");
+  console.log("  /dream          — 记忆整理");
   console.log("  /context        — context 占用矩阵");
   console.log("  status          — 当前状态");
   console.log("");
+
+  if (loadedSkills.length > 0) {
+    console.log(`  发现 ${loadedSkills.length} 个 skill：`);
+    for (const s of loadedSkills)
+      console.log(`    /${s.name} — ${s.description}`);
+    console.log("");
+  }
 
   ask();
 }

@@ -1,4 +1,5 @@
 import type { MemoryStore } from "../memory/store.js";
+import { SqliteVectorStore } from "../rag/sqlite-store.js";
 import type { VectorStore } from "../rag/store.js";
 import type { PromptContext } from "./prompt-builder.js";
 
@@ -9,7 +10,7 @@ export function memoryContext(
 }
 
 export function ragContext(
-  vectorStore: VectorStore,
+  vectorStore: VectorStore | SqliteVectorStore,
 ): (ctx: PromptContext) => string | null {
   return () => {
     const size = vectorStore.size();
