@@ -1,5 +1,6 @@
-import fs from 'node:fs';
-import path from 'node:path';
+import fs from "node:fs";
+import path from "node:path";
+import { lintAll, ValidationReport } from "./validator";
 
 /**
  * 单条“记忆”的结构。
@@ -21,20 +22,23 @@ export interface MemoryEntry {
   description: string;
 
   /** 记忆分类，便于后续检索和组织 */
-  type: 'user' | 'feedback' | 'project' | 'reference';
+  type: "user" | "feedback" | "project" | "reference";
 
   /** 记忆正文，也就是 Markdown 文件 frontmatter 之后的内容 */
   content: string;
 
   /** 记忆文件在本地磁盘上的完整路径，由 list() 读取时补充 */
   filePath: string;
+
+  lastWriteAt?: number;
+  lastReadAt?: number;
 }
 
 /** 存放所有记忆文件的目录名，最终路径由 baseDir + `.memory` 组成 */
-const MEMORY_DIR = '.memory';
+const MEMORY_DIR = ".memory";
 
 /** 记忆索引文件名，保存所有记忆文件的链接摘要 */
-const INDEX_FILE = 'MEMORY.md';
+const INDEX_FILE = "MEMORY.md";
 
 /**
  * MEMORY.md 最多保留的行数。
@@ -71,7 +75,7 @@ export class MemoryStore {
    */
   private readonly baseDir: string;
 
-  constructor(baseDir: string = '.') {
+  constructor(baseDir: string = ".") {
     this.baseDir = baseDir;
   }
 
@@ -103,7 +107,7 @@ export class MemoryStore {
    */
   private resolveMemoryFile(filename: string): string | null {
     if (!filename || filename !== path.basename(filename)) return null;
-    if (!filename.endsWith('.md') || filename === INDEX_FILE) return null;
+    if (!filename.endsWith(".md") || filename === INDEX_FILE) return null;
 
     const root = path.resolve(this.memoryDir);
     const resolved = path.resolve(root, filename);
@@ -122,10 +126,10 @@ export class MemoryStore {
   init(): void {
     if (!fs.existsSync(this.memoryDir)) {
       // recursive: true 表示父目录不存在时也会一起创建，类似 `mkdir -p`。
-      fs.mkdirSync(this.memoryDir, {recursive: true});
+      fs.mkdirSync(this.memoryDir, { recursive: true });
     }
     if (!fs.existsSync(this.indexPath)) {
-      fs.writeFileSync(this.indexPath, '# Memory Index\n', 'utf-8');
+      fs.writeFileSync(this.indexPath, "# Memory Index\n", "utf-8");
     }
   }
 
@@ -143,7 +147,7 @@ export class MemoryStore {
    * 5. 更新 MEMORY.md 索引
    * 6. 返回生成的文件名
    */
-  save(entry: Omit<MemoryEntry, 'filePath'>): string {
+  save(entry: Omit<MemoryEntry, "filePath">): string {
     this.init();
 
     // 把名称转换成文件名友好的 slug：
@@ -152,8 +156,8 @@ export class MemoryStore {
     // - 去掉首尾多余的 `-`
     const slug = entry.name
       .toLowerCase()
-      .replace(/[^a-z0-9一-鿿]+/g, '-')
-      .replace(/^-|-$/g, '');
+      .replace(/[^a-z0-9一-鿿]+/g, "-")
+      .replace(/^-|-$/g, "");
 
     // 文件名带上 type 前缀，方便从文件名上直接看出记忆类型。
     // 例如：user_prefer-chinese.md
@@ -163,16 +167,16 @@ export class MemoryStore {
     // 使用 YAML frontmatter 保存元数据，正文保存实际记忆内容。
     // 这样文件既方便机器解析，也方便人直接阅读和编辑。
     const fileContent = [
-      '---',
+      "---",
       `name: ${entry.name}`,
       `description: ${entry.description}`,
       `type: ${entry.type}`,
-      '---',
-      '',
+      "---",
+      "",
       entry.content,
-    ].join('\n');
+    ].join("\n");
 
-    fs.writeFileSync(filePath, fileContent, 'utf-8');
+    fs.writeFileSync(filePath, fileContent, "utf-8");
     this.updateIndex(entry.name, filename, entry.description);
     return filename;
   }
@@ -191,8 +195,8 @@ export class MemoryStore {
     filename: string,
     description: string,
   ): void {
-    const indexContent = fs.readFileSync(this.indexPath, 'utf-8');
-    const lines = indexContent.split('\n');
+    const indexContent = fs.readFileSync(this.indexPath, "utf-8");
+    const lines = indexContent.split("\n");
 
     // 通过 Markdown 链接目标 `(filename)` 判断这条记忆是否已在索引中。
     const existingIdx = lines.findIndex((l) => l.includes(`(${filename})`));
@@ -210,13 +214,13 @@ export class MemoryStore {
 
         // 找到第一条以 `- ` 开头的记忆项并删除。
         // 这样可以保留标题等非条目内容。
-        const firstEntry = lines.findIndex((l) => l.startsWith('- '));
+        const firstEntry = lines.findIndex((l) => l.startsWith("- "));
         if (firstEntry >= 0) lines.splice(firstEntry, 1);
       }
       lines.push(newLine);
     }
 
-    fs.writeFileSync(this.indexPath, lines.join('\n'), 'utf-8');
+    fs.writeFileSync(this.indexPath, lines.join("\n"), "utf-8");
   }
 
   /**
@@ -233,15 +237,15 @@ export class MemoryStore {
     const entries: MemoryEntry[] = [];
     const files = fs
       .readdirSync(this.memoryDir)
-      .filter((f) => f.endsWith('.md') && f !== INDEX_FILE);
+      .filter((f) => f.endsWith(".md") && f !== INDEX_FILE);
 
     for (const file of files) {
       const filePath = path.join(this.memoryDir, file);
-      const raw = fs.readFileSync(filePath, 'utf-8');
+      const raw = fs.readFileSync(filePath, "utf-8");
       const parsed = this.parseFrontmatter(raw);
       if (parsed) {
         // parsed 中没有 filePath，这里把实际路径补进去，形成完整 MemoryEntry。
-        entries.push({...parsed, filePath});
+        entries.push({ ...parsed, filePath });
       }
     }
 
@@ -277,9 +281,9 @@ export class MemoryStore {
    */
   loadIndex(): string {
     this.init();
-    const raw = fs.readFileSync(this.indexPath, 'utf-8');
+    const raw = fs.readFileSync(this.indexPath, "utf-8");
     return raw.length > MAX_FILE_CHARS
-      ? raw.slice(0, MAX_FILE_CHARS) + '\n...(已截断)'
+      ? raw.slice(0, MAX_FILE_CHARS) + "\n...(已截断)"
       : raw;
   }
 
@@ -295,9 +299,9 @@ export class MemoryStore {
   loadFile(filename: string): string | null {
     const filePath = this.resolveMemoryFile(filename);
     if (!filePath || !fs.existsSync(filePath)) return null;
-    const raw = fs.readFileSync(filePath, 'utf-8');
+    const raw = fs.readFileSync(filePath, "utf-8");
     return raw.length > MAX_FILE_CHARS
-      ? raw.slice(0, MAX_FILE_CHARS) + '\n...(已截断)'
+      ? raw.slice(0, MAX_FILE_CHARS) + "\n...(已截断)"
       : raw;
   }
 
@@ -316,12 +320,16 @@ export class MemoryStore {
     if (!filePath || !fs.existsSync(filePath)) return false;
     fs.unlinkSync(filePath);
 
-    const indexContent = fs.readFileSync(this.indexPath, 'utf-8');
+    const indexContent = fs.readFileSync(this.indexPath, "utf-8");
     const lines = indexContent
-      .split('\n')
+      .split("\n")
       .filter((l) => !l.includes(`(${filename})`));
-    fs.writeFileSync(this.indexPath, lines.join('\n'), 'utf-8');
+    fs.writeFileSync(this.indexPath, lines.join("\n"), "utf-8");
     return true;
+  }
+
+  lint(): ValidationReport[] {
+    return lintAll(this.list(), this.baseDir);
   }
 
   /**
@@ -342,19 +350,23 @@ export class MemoryStore {
     const entries = this.list();
 
     if (entries.length === 0) {
-      return '[记忆系统] 当前没有存储任何记忆。你可以使用 memory 工具来保存重要信息。';
+      return "[记忆系统] 当前没有存储任何记忆。你可以使用 memory 工具来保存重要信息。";
     }
 
     const lines = [
       `[记忆系统] 共 ${entries.length} 条记忆`,
-      '',
-      '记忆索引：',
+      "",
+      "记忆索引：",
       index,
-      '',
-      '使用 memory 工具的 read 操作来读取具体记忆内容。',
-      '记忆是线索，不是事实——使用前先验证其准确性。',
+      "",
+      "使用 memory 工具的 read 操作来读取具体记忆内容；用 search 做 BM25 搜索；用 lint 检查记忆库健康度。",
+      "",
+      "记忆使用原则：",
+      "- 记忆是线索，不是事实——使用前先用工具验证（read_file、grep 确认路径和内容是否还存在）",
+      "- 不存代码能推导的（技术栈、目录结构）、git 能查的（谁改了什么）、文档已经写了的",
+      "- 只存对话中出现的、其他地方推导不出来的信息（用户偏好、纠正反馈、项目决策、外部资源）",
     ];
-    return lines.join('\n');
+    return lines.join("\n");
   }
 
   /**
@@ -375,7 +387,7 @@ export class MemoryStore {
    * 如果格式不对、缺少必要字段，或者 type 不是允许值，
    * 就返回 null，表示该文件不是一条合法记忆。
    */
-  private parseFrontmatter(raw: string): Omit<MemoryEntry, 'filePath'> | null {
+  private parseFrontmatter(raw: string): Omit<MemoryEntry, "filePath"> | null {
     // 第一段 `---` 和第二段 `---` 之间是元数据，后面是正文。
     const match = raw.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
     if (!match) return null;
@@ -384,21 +396,21 @@ export class MemoryStore {
 
     // 逐行解析 `key: value` 形式的 frontmatter。
     // 这里是一个轻量解析器，不支持复杂 YAML，只处理简单键值对。
-    for (const line of match[1].split('\n')) {
-      const idx = line.indexOf(':');
+    for (const line of match[1].split("\n")) {
+      const idx = line.indexOf(":");
       if (idx > 0) {
         meta[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
       }
     }
 
-    const validTypes = ['user', 'feedback', 'project', 'reference'];
+    const validTypes = ["user", "feedback", "project", "reference"];
     if (!meta.name || !meta.type || !validTypes.includes(meta.type))
       return null;
 
     return {
       name: meta.name,
-      description: meta.description || '',
-      type: meta.type as MemoryEntry['type'],
+      description: meta.description || "",
+      type: meta.type as MemoryEntry["type"],
       content: match[2].trim(),
     };
   }

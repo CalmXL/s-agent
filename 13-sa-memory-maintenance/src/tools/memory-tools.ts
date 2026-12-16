@@ -83,6 +83,29 @@ export function createMemoryTool(memoryStore: MemoryStore): ToolDefinition {
             ? `已删除: ${args.filename}`
             : `文件不存在: ${args.filename}`;
         }
+        case "lint": {
+          const reports = memoryStore.lint();
+          if (reports.length === 0) return "记忆库健康，没有发现问题。";
+          const lines = [
+            `记忆库 lint 报告（${reports.length} 条有问题）：`,
+            "",
+          ];
+          for (const r of reports) {
+            const fname = r.entry.filePath.split("/").pop();
+            const preview = r.entry.content.slice(0, 100).replace(/\n/g, " ");
+            lines.push(`📁 ${fname}  [${r.entry.type}] ${r.entry.name}`);
+            lines.push(
+              `   内容预览: ${preview}${r.entry.content.length > 100 ? "..." : ""}`,
+            );
+            for (const issue of r.issues)
+              lines.push(`   • ${issue.kind}: ${issue.message}`);
+            lines.push("");
+          }
+          lines.push(
+            "提示: 基于以上报告直接操作即可（delete 删除、save 覆盖更新），不需要逐条 read。",
+          );
+          return lines.join("\n");
+        }
         default:
           return `未知操作: ${args.action}`;
       }
