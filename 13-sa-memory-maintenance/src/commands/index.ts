@@ -1,4 +1,6 @@
 import type { ModelMessage } from "ai";
+import type { BudgetState } from "../agent/agent-loop.js";
+import type { TokenTracker } from "../context/defense.js";
 import type { ToolRegistry } from "../tools/tool-registry.js";
 import type {
   PromptBuilder,
@@ -14,7 +16,9 @@ export interface CommandContext {
   timestamps: Map<number, number>;
   registry: ToolRegistry;
   builder: PromptBuilder;
+  budget: BudgetState;
   tracker: UsageTracker;
+  tokenTracker?: TokenTracker;
   sessionStore: SessionStore;
   model: any;
   makePromptCtx: () => PromptContext;
