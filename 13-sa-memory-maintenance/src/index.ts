@@ -41,6 +41,7 @@ import { chunkDocument } from "./rag/chunker.js";
 import fs from "node:fs";
 import { SqliteVectorStore } from "./rag/sqlite-store.js";
 import { ragCommands } from "./commands/rag.js";
+import { dreamCommands } from "./commands/dream.js";
 
 const budget: BudgetState = { used: 0, limit: 320000 };
 const tracker = new UsageTracker(".usage/today.jsonl");
@@ -76,6 +77,7 @@ const dispatch = createDispatcher([
   ...contextCommands,
   ...memoryCommands,
   ...ragCommands,
+  ...dreamCommands,
 ]);
 
 async function main() {
@@ -127,7 +129,9 @@ async function main() {
         timestamps: contextState.timestamps,
         registry,
         builder,
+        budget,
         tracker,
+        tokenTracker: contextState.tracker,
         sessionStore: store,
         model,
         makePromptCtx,
@@ -191,27 +195,6 @@ async function main() {
   console.log("  /context        — context 占用矩阵");
   console.log("  status          — 当前状态");
   console.log("");
-
-  // if (fs.existsSync("docs")) {
-  //   const files = fs.readdirSync("docs").filter((f) => f.endsWith(".md"));
-  //   if (files.length > 0) {
-  //     console.log(`  发现 ${files.length} 个文档，自动导入知识库...`);
-  //     for (const f of files) {
-  //       const path = `docs/${f}`;
-  //       const text = fs.readFileSync(path, "utf-8");
-  //       const chunks = chunkDocument(path, text);
-  //       const embeddings = await embed(
-  //         embedFn,
-  //         chunks.map((c) => c.text),
-  //       );
-  //       vectorStore.addBatch(
-  //         chunks.map((c, i) => ({ chunk: c, embedding: embeddings[i] })),
-  //       );
-  //       console.log(`    ${f} → ${chunks.length} 个片段`);
-  //     }
-  //     console.log(`  知识库就绪，共 ${vectorStore.size()} 个片段\n`);
-  //   }
-  // }
 
   ask();
 }
