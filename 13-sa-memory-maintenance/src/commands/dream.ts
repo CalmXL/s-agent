@@ -3,22 +3,25 @@ import { agentLoop } from "../agent/agent-loop.js";
 import type { CommandHandler } from "./index.js";
 
 const DREAM_PROMPT = [
-  "请对记忆库做一次完整的整理（dream），按以下三个阶段执行：",
+  "请对记忆库做一次健康扫描并生成整理方案（dream），严格按以下规则执行：",
   "",
-  "**阶段 1：定位** — 用 memory lint 扫描全库（lint 结果已包含内容预览和问题清单，不需要再逐条 read）。",
-  "**阶段 2：整理** — 根据 lint 报告直接操作：",
-  "  - 路径过期且长期未用的，直接 memory delete（传 filename）删掉",
-  "  - 同名重复的，用 memory save 保存合并后的版本（同名自动覆盖），再 delete 多余的",
-  "  - 内容仍然有效但描述不准确的，用 memory save 覆盖更新",
-  "**阶段 3：报告** — 用一段文字总结这次整理做了什么。",
+  "**重要约束：本轮只做扫描和分析，严禁调用 `memory save` 或 `memory delete` 对记忆文件做任何修改！必须等用户明确确认后，才能在后续对话中执行实际修改。**",
   "",
-  "注意：memory 的 read 和 delete 都需要传 filename 参数（如 project_deploy-process.md），不是 name。lint 报告里已经有 filename 了，直接用。",
+  "**阶段 1：扫描** — 调用 `memory lint` 扫描全库（lint 结果已包含 filename、问题清单和内容预览，不需要逐条 read）。如果记忆库健康没有问题，直接告知用户即可。",
+  "**阶段 2：输出整理清单** — 根据 lint 报告，按编号整理出建议操作清单，每条必须写明：",
+  "  - 编号（如 1、2、3）与操作类型：`[删除]` / `[合并]` / `[更新]` / `[保留观察]`",
+  "  - 目标 `filename`（如 `project_old-build-config.md`）",
+  "  - 建议理由（基于 lint 发现的具体问题）",
+  "  - 若为 `[合并]` 或 `[更新]`，简述拟修改后的内容摘要；若为 `[合并]`，写明保留哪个 filename、删除哪个 filename",
+  "**阶段 3：等待用户确认** — 清单末尾请明确询问用户：回复“全部执行”、指定编号（如“只执行 1、3”）或“取消”；在收到用户确认前不做任何写入或删除。",
+  "",
+  "注意：后续用户确认执行时，`memory` 的 `read` 和 `delete` 都需要传 `filename` 参数（不是 `name`），直接使用清单中的 `filename` 即可。",
 ].join("\n");
 
 export const dreamCommands: CommandHandler[] = [
   (cmd, ctx) => {
     if (cmd !== "/dream" && cmd !== "dream") return false;
-    console.log("\n[dream] 开始记忆整理...");
+    console.log("\n[dream] 开始扫描记忆库并生成整理清单...");
 
     const userMsg: ModelMessage = { role: "user", content: DREAM_PROMPT };
     ctx.messages.push(userMsg);
@@ -46,7 +49,7 @@ export const dreamCommands: CommandHandler[] = [
       for (let i = beforeLen; i < ctx.messages.length; i++)
         ctx.timestamps.set(i, now);
       ctx.sessionStore.appendAll(newMessages);
-      console.log(`  [dream 完成]\n`);
+      console.log(`  [dream 清单已生成，等待你确认是否执行]\n`);
       ctx.ask();
     }).catch((err) => {
       console.error(`  [dream 失败]`, err);
