@@ -34,11 +34,8 @@ import { UsageTracker } from "./usage/tracker.js";
 import {
   createDashScopeEmbedder,
   createMockEmbedder,
-  embed,
 } from "./rag/embedder.js";
 import { createRagTools } from "./tools/rag-tools.js";
-import { chunkDocument } from "./rag/chunker.js";
-import fs from "node:fs";
 import { SqliteVectorStore } from "./rag/sqlite-store.js";
 import { ragCommands } from "./commands/rag.js";
 import { dreamCommands } from "./commands/dream.js";
@@ -189,9 +186,11 @@ async function main() {
 
   console.log('Super Agent v0.13 — MEMORY MAINTENANCE (type "exit" to quit)');
   console.log("快捷命令：");
-  console.log("  ingest <path>   — 导入文档到知识��");
+  console.log("  ingest <path>   — 导入文档到知识库");
   console.log("  /rag            — 查看知识库状态");
   console.log("  /memory         — 查看记忆");
+  console.log("  /lint           — 检查记忆库健康度");
+  console.log("  /dream          — 自动整理记忆库");
   console.log("  /context        — context 占用矩阵");
   console.log("  status          — 当前状态");
   console.log("");

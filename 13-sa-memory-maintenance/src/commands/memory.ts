@@ -1,3 +1,4 @@
+import path from "node:path";
 import type { CommandHandler } from "./index.js";
 
 export const memoryCommands: CommandHandler[] = [
@@ -21,7 +22,7 @@ export const memoryCommands: CommandHandler[] = [
     console.log(`\n[lint] 记忆库 ${reports.length} 条有警告：`);
     for (const r of reports) {
       console.log(
-        `  📁 ${r.entry.filePath.split("/").pop()}  [${r.entry.type}] ${r.entry.name}`,
+        `  📁 ${path.basename(r.entry.filePath)}  [${r.entry.type}] ${r.entry.name}`,
       );
       for (const issue of r.issues)
         console.log(`     • ${issue.kind}: ${issue.message}`);

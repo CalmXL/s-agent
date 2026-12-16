@@ -1,9 +1,9 @@
 import { type ModelMessage } from "ai";
-import { agentLoop } from "../agent/agent-loop";
+import { agentLoop } from "../agent/agent-loop.js";
 import type { CommandHandler } from "./index.js";
 
 const DREAM_PROMPT = [
-  "请对记忆库做一次完整的整理（dream），按以下四个阶段执行：",
+  "请对记忆库做一次完整的整理（dream），按以下三个阶段执行：",
   "",
   "**阶段 1：定位** — 用 memory lint 扫描全库（lint 结果已包含内容预览和问题清单，不需要再逐条 read）。",
   "**阶段 2：整理** — 根据 lint 报告直接操作：",
@@ -47,6 +47,9 @@ export const dreamCommands: CommandHandler[] = [
         ctx.timestamps.set(i, now);
       ctx.sessionStore.appendAll(newMessages);
       console.log(`  [dream 完成]\n`);
+      ctx.ask();
+    }).catch((err) => {
+      console.error(`  [dream 失败]`, err);
       ctx.ask();
     });
 

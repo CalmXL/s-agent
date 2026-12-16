@@ -1,3 +1,4 @@
+import path from "node:path";
 import type { MemoryStore } from "../memory/store.js";
 import type { ToolDefinition } from "./tool-registry.js";
 
@@ -5,13 +6,13 @@ export function createMemoryTool(memoryStore: MemoryStore): ToolDefinition {
   return {
     name: "memory",
     description:
-      "管理跨会话记忆。action: save（保存）| list（列表）| search（搜索）| read（读取）| delete（删除）",
+      "管理跨会话记忆。action: save（保存）| list（列表）| search（BM25搜索）| read（读取）| delete（删除）| lint（健康度扫描）",
     parameters: {
       type: "object",
       properties: {
         action: {
           type: "string",
-          enum: ["save", "list", "search", "read", "delete"],
+          enum: ["save", "list", "search", "read", "delete", "lint"],
         },
         name: { type: "string", description: "记忆名称（save 时必填）" },
         description: {
@@ -55,7 +56,10 @@ export function createMemoryTool(memoryStore: MemoryStore): ToolDefinition {
           return (
             `记忆列表（共 ${entries.length} 条记忆）：\n` +
             entries
-              .map((e) => `  [${e.type}] ${e.name} — ${e.description}`)
+              .map(
+                (e) =>
+                  `  [${e.type}] ${e.name} (${path.basename(e.filePath)}) — ${e.description}`,
+              )
               .join("\n")
           );
         }
@@ -66,7 +70,10 @@ export function createMemoryTool(memoryStore: MemoryStore): ToolDefinition {
           return (
             `搜索结果（${results.length} 条匹配）：\n` +
             results
-              .map((e) => `  [${e.type}] ${e.name} — ${e.description}`)
+              .map(
+                (e) =>
+                  `  [${e.type}] ${e.name} (${path.basename(e.filePath)}) — ${e.description}`,
+              )
               .join("\n")
           );
         }
@@ -82,6 +89,33 @@ export function createMemoryTool(memoryStore: MemoryStore): ToolDefinition {
           return memoryStore.delete(args.filename)
             ? `已删除: ${args.filename}`
             : `文件不存在: ${args.filename}`;
+        }
+        case "lint": {
+          const reports = memoryStore.lint();
+          if (reports.length === 0) {
+            return "记忆库健康，没有发现问题。";
+          }
+          return (
+            `发现 ${reports.length} 条存在问题的记忆：\n\n` +
+            reports
+              .map((r) => {
+                const filename = path.basename(r.entry.filePath);
+                const issues = r.issues
+                  .map((i) => `  - [${i.kind}] ${i.message}`)
+                  .join("\n");
+                const preview =
+                  r.entry.content.length > 300
+                    ? r.entry.content.slice(0, 300) + "..."
+                    : r.entry.content;
+                return [
+                  `filename: ${filename}`,
+                  `type: ${r.entry.type} | name: ${r.entry.name} | description: ${r.entry.description}`,
+                  `问题：\n${issues}`,
+                  `内容预览：\n${preview}`,
+                ].join("\n");
+              })
+              .join("\n\n---\n\n")
+          );
         }
         default:
           return `未知操作: ${args.action}`;

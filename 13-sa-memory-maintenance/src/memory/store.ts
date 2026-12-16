@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { lintAll, ValidationReport } from "./validator";
+import { bm25Search } from "./search.js";
+import { lintAll, ValidationReport } from "./validator.js";
 
 /**
  * 单条“记忆”的结构。
@@ -30,6 +31,7 @@ export interface MemoryEntry {
   /** 记忆文件在本地磁盘上的完整路径，由 list() 读取时补充 */
   filePath: string;
 
+  lastWriteAt?: number;
   lastReadAt?: number;
 }
 
@@ -163,6 +165,10 @@ export class MemoryStore {
     const filename = `${entry.type}_${slug}.md`;
     const filePath = path.join(this.memoryDir, filename);
 
+    const now = Date.now();
+    const lastWriteAt = entry.lastWriteAt ?? now;
+    const lastReadAt = entry.lastReadAt ?? now;
+
     // 使用 YAML frontmatter 保存元数据，正文保存实际记忆内容。
     // 这样文件既方便机器解析，也方便人直接阅读和编辑。
     const fileContent = [
@@ -170,6 +176,8 @@ export class MemoryStore {
       `name: ${entry.name}`,
       `description: ${entry.description}`,
       `type: ${entry.type}`,
+      `lastWriteAt: ${lastWriteAt}`,
+      `lastReadAt: ${lastReadAt}`,
       "---",
       "",
       entry.content,
@@ -262,14 +270,8 @@ export class MemoryStore {
    * query 会按空白字符拆成多个关键词，只要任意一个关键词命中，
    * 这条记忆就会被返回。
    */
-  search(query: string): MemoryEntry[] {
-    const all = this.list();
-    const keywords = query.toLowerCase().split(/\s+/);
-    return all.filter((entry) => {
-      const text =
-        `${entry.name} ${entry.description} ${entry.content}`.toLowerCase();
-      return keywords.some((kw) => text.includes(kw));
-    });
+  search(query: string, topK = 5): MemoryEntry[] {
+    return bm25Search(this.list(), query, topK).map((hit) => hit.entry);
   }
 
   /**
@@ -299,9 +301,26 @@ export class MemoryStore {
     const filePath = this.resolveMemoryFile(filename);
     if (!filePath || !fs.existsSync(filePath)) return null;
     const raw = fs.readFileSync(filePath, "utf-8");
+    this.touchLastReadAt(filePath, raw);
     return raw.length > MAX_FILE_CHARS
       ? raw.slice(0, MAX_FILE_CHARS) + "\n...(已截断)"
       : raw;
+  }
+
+  private touchLastReadAt(filePath: string, raw: string): void {
+    const match = raw.match(/^---(\r?\n)([\s\S]*?)(\r?\n)---(\r?\n[\s\S]*)$/);
+    if (!match) return;
+    const eol = match[1];
+    const lines = match[2].split(/\r?\n/);
+    const nowLine = `lastReadAt: ${Date.now()}`;
+    const idx = lines.findIndex((l) => l.trim().startsWith("lastReadAt:"));
+    if (idx >= 0) {
+      lines[idx] = nowLine;
+    } else {
+      lines.push(nowLine);
+    }
+    const updated = `---${eol}${lines.join(eol)}${match[3]}---${match[4]}`;
+    fs.writeFileSync(filePath, updated, "utf-8");
   }
 
   /**
@@ -387,15 +406,15 @@ export class MemoryStore {
    * 就返回 null，表示该文件不是一条合法记忆。
    */
   private parseFrontmatter(raw: string): Omit<MemoryEntry, "filePath"> | null {
-    // 第一段 `---` 和第二段 `---` 之间是元数据，后面是正文。
-    const match = raw.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
+    // 第一段 `---` 和第二段 `---` 之间是元数据，后面是正文（兼容 LF 与 CRLF）。
+    const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/);
     if (!match) return null;
 
     const meta: Record<string, string> = {};
 
     // 逐行解析 `key: value` 形式的 frontmatter。
     // 这里是一个轻量解析器，不支持复杂 YAML，只处理简单键值对。
-    for (const line of match[1].split("\n")) {
+    for (const line of match[1].split(/\r?\n/)) {
       const idx = line.indexOf(":");
       if (idx > 0) {
         meta[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
@@ -406,11 +425,16 @@ export class MemoryStore {
     if (!meta.name || !meta.type || !validTypes.includes(meta.type))
       return null;
 
+    const lastWriteAt = meta.lastWriteAt ? Number(meta.lastWriteAt) : undefined;
+    const lastReadAt = meta.lastReadAt ? Number(meta.lastReadAt) : undefined;
+
     return {
       name: meta.name,
       description: meta.description || "",
       type: meta.type as MemoryEntry["type"],
       content: match[2].trim(),
+      ...(Number.isFinite(lastWriteAt) ? { lastWriteAt } : {}),
+      ...(Number.isFinite(lastReadAt) ? { lastReadAt } : {}),
     };
   }
 }
