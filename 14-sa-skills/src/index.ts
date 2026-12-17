@@ -5,8 +5,11 @@ import { createInterface } from "node:readline";
 import { agentLoop, BudgetState } from "./agent/agent-loop.js";
 import { contextCommands } from "./commands/context.js";
 import { debugCommands } from "./commands/debug.js";
+import { dreamCommands } from "./commands/dream.js";
 import { CommandContext, createDispatcher } from "./commands/index.js";
 import { memoryCommands } from "./commands/memory.js";
+import { ragCommands } from "./commands/rag.js";
+import { createSkillCommands } from "./commands/skill.js";
 import {
   DEFAULT_COMPACTION_CONFIG,
   type CompactionConfig,
@@ -23,27 +26,19 @@ import {
   sessionContext,
   toolGuide,
 } from "./context/prompt-builder.js";
+import { ragContext } from "./context/prompt-pipes.js";
 import { MemoryStore } from "./memory/store.js";
 import { createMockModel } from "./mock-model.js";
+import { createDashScopeEmbedder, createMockEmbedder } from "./rag/embedder.js";
+import { SqliteVectorStore } from "./rag/sqlite-store.js";
 import { SessionStore } from "./session/store.js";
+import { SkillLoader } from "./skills/loader.js";
 import { allTools, createToolSearchTool } from "./tools/index.js";
 import { setupMCP } from "./tools/mcp-setup.js";
 import { createMemoryTool } from "./tools/memory-tools.js";
+import { createRagTools } from "./tools/rag-tools.js";
 import { ToolRegistry } from "./tools/tool-registry.js";
 import { UsageTracker } from "./usage/tracker.js";
-import {
-  createDashScopeEmbedder,
-  createMockEmbedder,
-  embed,
-} from "./rag/embedder.js";
-import { createRagTools } from "./tools/rag-tools.js";
-import { SqliteVectorStore } from "./rag/sqlite-store.js";
-import { ragCommands } from "./commands/rag.js";
-import { dreamCommands } from "./commands/dream.js";
-import { SkillLoader } from "./skills/loader.js";
-import fs from "node:fs";
-import { chunkDocument } from "./rag/chunker.js";
-import { ragContext } from "./context/prompt-pipes.js";
 
 const budget: BudgetState = { used: 0, limit: 320000 };
 const tracker = new UsageTracker(".usage/today.jsonl");
@@ -85,6 +80,7 @@ const dispatch = createDispatcher([
   ...memoryCommands,
   ...ragCommands,
   ...dreamCommands,
+  ...createSkillCommands(skillLoader, activeSkills),
 ]);
 
 async function main() {
@@ -147,6 +143,7 @@ async function main() {
         ask,
         memoryStore,
         vectorStore,
+        skillLoader,
       };
 
       const handled = dispatch(trimmed, ctx);
