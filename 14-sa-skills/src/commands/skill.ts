@@ -124,6 +124,9 @@ export function createSkillCommands(
           ctx.timestamps.set(i, now);
         ctx.sessionStore.appendAll(newMessages);
         ctx.ask();
+      }).catch((err) => {
+        console.error(`\n[skills] 执行 ${name} 失败:`, err);
+        ctx.ask();
       });
 
       return "async";

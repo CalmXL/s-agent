@@ -92,8 +92,9 @@ export class SkillLoader {
   private parseFrontmatter(
     raw: string,
   ): { description: string; whenToUse?: string; content: string } | null {
-    const match = raw.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
-    if (!match) return { description: "", content: raw };
+    const normalized = raw.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+    const match = normalized.match(/^---\n([\s\S]*?)\n---(?:\n([\s\S]*))?$/);
+    if (!match) return { description: "", content: normalized };
 
     const meta: Record<string, string> = {};
     for (const line of match[1].split("\n")) {
@@ -114,7 +115,7 @@ export class SkillLoader {
     return {
       description: meta.description || "",
       whenToUse: meta.when_to_use || undefined,
-      content: match[2].trim(),
+      content: (match[2] ?? "").trim(),
     };
   }
 }
