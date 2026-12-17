@@ -59,34 +59,19 @@ export class SkillLoader {
     return this.skills.get(name);
   }
 
-  buildPromptSection(activeSkills: Set<string>): string | null {
-    if (this.skills.size === 0) return null;
+  buildPromptSection(): string | null {
+    const skills = this.list();
+    if (skills.length === 0) return null;
 
-    const lines: string[] = [];
-
-    if (activeSkills.size > 0) {
-      for (const name of activeSkills) {
-        const skill = this.skills.get(name);
-        if (!skill) continue;
-        lines.push(`[激活的 Skill: ${skill.name}]`);
-        lines.push(skill.content);
-        lines.push("");
-      }
+    const lines: string[] = [
+      "可用的 Skills（当用户需求匹配适用场景时，调用 `load_skill` 工具加载完整指令；用户也可以直接输入 `/<name>` 触发）：",
+    ];
+    for (const s of skills) {
+      const hint = s.whenToUse ? ` (适用场景: ${s.whenToUse})` : "";
+      lines.push(`  - ${s.name} — ${s.description}${hint}`);
     }
 
-    const available = this.list()
-      .filter((s) => !activeSkills.has(s.name))
-      .map((s) => {
-        const hint = s.whenToUse ? ` (适用场景: ${s.whenToUse})` : "";
-        return `  /${s.name} — ${s.description}${hint}`;
-      });
-
-    if (available.length > 0) {
-      lines.push("可用的 Skills（输入 /skill load <name> 激活）：");
-      lines.push(...available);
-    }
-
-    return lines.length > 0 ? lines.join("\n") : null;
+    return lines.join("\n");
   }
 
   private parseFrontmatter(

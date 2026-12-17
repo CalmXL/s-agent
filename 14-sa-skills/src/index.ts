@@ -37,6 +37,7 @@ import { allTools, createToolSearchTool } from "./tools/index.js";
 import { setupMCP } from "./tools/mcp-setup.js";
 import { createMemoryTool } from "./tools/memory-tools.js";
 import { createRagTools } from "./tools/rag-tools.js";
+import { createSkillTool } from "./tools/skill-tools.js";
 import { ToolRegistry } from "./tools/tool-registry.js";
 import { UsageTracker } from "./usage/tracker.js";
 
@@ -72,6 +73,7 @@ registry.register(...createRagTools(vectorStore, embedFn));
 const skillLoader = new SkillLoader(".");
 const loadedSkills = skillLoader.load();
 const activeSkills = new Set<string>();
+registry.register(createSkillTool(skillLoader, activeSkills));
 
 // --- Commands ----------------------------------
 const dispatch = createDispatcher([
@@ -105,7 +107,7 @@ async function main() {
     .pipe("deferredTools", deferredTools())
     .pipe("memoryContext", () => memoryStore.buildPromptSection())
     .pipe("ragContext", ragContext(vectorStore))
-    .pipe("skillContext", () => skillLoader.buildPromptSection(activeSkills))
+    .pipe("skillContext", () => skillLoader.buildPromptSection())
     .pipe("sessionContext", sessionContext());
 
   const rl = createInterface({ input: process.stdin, output: process.stdout });
@@ -117,6 +119,23 @@ async function main() {
       sessionMessageCount: messages.length,
       sessionId: "default",
     };
+  }
+
+  async function runPostTurn() {
+    // 回合结束后执行四级上下文治理管线：
+    // 1. 先做 0 成本的三层防线（截断 + TTL）
+    // 2. 超阈值时先用 Microcompact 清理旧工具结果
+    // 3. 二次检查仍超限才触发 LLM 摘要，并同步重建 timestamps
+    const postResult = await handlePostTurnContext(
+      model,
+      messages,
+      contextState,
+      {
+        compaction: runtimeCompactionConfig,
+      },
+    );
+    messages = postResult.messages;
+    console.log(`  [Token] ~${estimateMessageTokens(messages)} tokens`);
   }
 
   function ask() {
@@ -141,9 +160,11 @@ async function main() {
         model,
         makePromptCtx,
         ask,
+        runPostTurn,
         memoryStore,
         vectorStore,
         skillLoader,
+        activeSkills,
       };
 
       const handled = dispatch(trimmed, ctx);
@@ -174,21 +195,7 @@ async function main() {
         }
       }
 
-      // 回合结束后执行四级上下文治理管线：
-      // 1. 先做 0 成本的三层防线（截断 + TTL）
-      // 2. 超阈值时先用 Microcompact 清理旧工具结果
-      // 3. 二次检查仍超限才触发 LLM 摘要，并同步重建 timestamps
-      const postResult = await handlePostTurnContext(
-        model,
-        messages,
-        contextState,
-        {
-          compaction: runtimeCompactionConfig,
-        },
-      );
-      messages = postResult.messages;
-
-      console.log(`  [Token] ~${estimateMessageTokens(messages)} tokens`);
+      await runPostTurn();
       ask();
     });
   }
@@ -197,6 +204,8 @@ async function main() {
   console.log("快捷命令：");
   console.log("  /skill          — 查看可用的 skills");
   console.log("  /skill load X   — 激活一个 skill");
+  console.log("  /skill unload X — 卸载一个 skill");
+  console.log("  /skill reload   — 重新加载本地 skills");
   console.log("  /code-review    — 直接激活并执行 code-review skill");
   console.log("  /memory         — 查看记忆");
   console.log("  /lint           — 扫描记忆库");

@@ -79,8 +79,10 @@ export const debugCommands: CommandHandler[] = [
     if (cmd !== 'status' && cmd !== '查看状态') return false;
     const tokens = estimateMessageTokens(ctx.messages);
     const memCount = ctx.memoryStore?.list().length ?? 0;
+    const skillTotal = ctx.skillLoader?.list().length ?? 0;
+    const skillActive = ctx.activeSkills?.size ?? 0;
     console.log(
-      `\n[状态] ${ctx.messages.length} 条消息, ~${tokens} tokens, ${memCount} 条记忆\n`,
+      `\n[状态] ${ctx.messages.length} 条消息, ~${tokens} tokens, ${memCount} 条记忆, ${skillActive}/${skillTotal} 个 skill 已激活\n`,
     );
     return true;
   },
