@@ -1,0 +1,1459 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Memory 在 Super Agent 中的执行全流程 — 交互式原理动画</title>
+  <style>
+    :root {
+      --bg: #f6f2e9;
+      --bg-grid: rgba(24, 26, 31, 0.06);
+      --surface: #fffdf8;
+      --surface-muted: #efe9dc;
+      --ink: #181a1f;
+      --ink-soft: #525763;
+      --ink-faint: #8a8f9b;
+      --border: #181a1f;
+      --border-soft: rgba(24, 26, 31, 0.16);
+
+      --accent-write: #d94e2a;   /* 写入 / 删除 / 变更 */
+      --accent-read: #0d7a6e;    /* 读取 / 检索 / BM25 */
+      --accent-lint: #c88a1e;    /* 体检 / 告警 / TTL */
+      --accent-llm: #2d4b7a;     /* LLM / AgentLoop */
+      --accent-safe: #2b7a4b;    /* 健康 / 确认通过 */
+
+      --shadow-hard: 4px 4px 0px #181a1f;
+      --shadow-soft: 0 10px 28px rgba(24, 26, 31, 0.08);
+      --radius: 10px;
+      --font-serif: "Songti SC", "Noto Serif SC", "STSong", Georgia, serif;
+      --font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, sans-serif;
+      --font-mono: "JetBrains Mono", "Cascadia Code", "Fira Code", Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--font-sans);
+      color: var(--ink);
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(var(--bg-grid) 1.25px, transparent 1.25px);
+      background-size: 22px 22px;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+
+    /* ── Header ───────────────────────────────────────── */
+    header {
+      padding: 18px 28px 14px;
+      border-bottom: 1.5px solid var(--border);
+      background: rgba(246, 242, 233, 0.92);
+      backdrop-filter: blur(8px);
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+    }
+
+    .brand-tag {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 3px 8px;
+      background: var(--ink);
+      color: var(--bg);
+      border-radius: 4px;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    .subtitle {
+      font-size: 12.5px;
+      color: var(--ink-soft);
+      margin-top: 2px;
+    }
+
+    /* ── Scenario Tabs ────────────────────────────────── */
+    .scenario-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 12px 28px;
+      border-bottom: 1px solid var(--border-soft);
+      background: rgba(255, 253, 248, 0.72);
+    }
+
+    .scenario-btn {
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 8px 14px;
+      border: 1.5px solid var(--border-soft);
+      background: var(--surface);
+      color: var(--ink-soft);
+      border-radius: 8px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      transition: all 0.18s ease;
+    }
+
+    .scenario-btn:hover {
+      border-color: var(--border);
+      color: var(--ink);
+      transform: translateY(-1px);
+    }
+
+    .scenario-btn.active {
+      border-color: var(--border);
+      background: var(--ink);
+      color: var(--bg);
+      box-shadow: 3px 3px 0px var(--accent-write);
+    }
+
+    .scenario-num {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      opacity: 0.75;
+    }
+
+    /* ── Playback Controls ────────────────────────────── */
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .ctrl-btn {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 7px 12px;
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all 0.14s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .ctrl-btn:hover:not(:disabled) {
+      transform: translate(-1px, -1px);
+      box-shadow: 2px 2px 0px var(--border);
+    }
+
+    .ctrl-btn:active:not(:disabled) {
+      transform: translate(1px, 1px);
+      box-shadow: none;
+    }
+
+    .ctrl-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    .ctrl-btn.primary {
+      background: var(--accent-write);
+      color: #fff;
+      border-color: var(--border);
+      box-shadow: 2px 2px 0px var(--border);
+    }
+
+    .ctrl-btn.primary.playing {
+      background: var(--accent-read);
+    }
+
+    /* ── Main Layout ──────────────────────────────────── */
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: minmax(0, 1.55fr) minmax(360px, 1fr);
+      gap: 20px;
+      padding: 20px 28px 28px;
+      max-width: 1520px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    @media (max-width: 1100px) {
+      main { grid-template-columns: 1fr; }
+    }
+
+    /* ── Architecture Canvas (Left) ───────────────────── */
+    .stage-panel {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-hard);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .panel-header {
+      padding: 11px 16px;
+      border-bottom: 1.5px solid var(--border);
+      background: var(--surface-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .legend {
+      display: flex;
+      gap: 12px;
+      font-weight: 500;
+      font-size: 11px;
+      color: var(--ink-soft);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .canvas-wrap {
+      position: relative;
+      flex: 1;
+      min-height: 540px;
+      padding: 16px;
+      background-image:
+        linear-gradient(to right, rgba(24,26,31,0.035) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(24,26,31,0.035) 1px, transparent 1px);
+      background-size: 32px 32px;
+      overflow: hidden;
+    }
+
+    svg#flowSvg {
+      width: 100%;
+      height: 100%;
+      min-height: 520px;
+      display: block;
+    }
+
+    /* SVG Nodes & Edges */
+    .edge-base {
+      fill: none;
+      stroke: rgba(24, 26, 31, 0.16);
+      stroke-width: 2;
+      stroke-dasharray: 5 5;
+      transition: stroke 0.3s ease;
+    }
+
+    .edge-active {
+      fill: none;
+      stroke-width: 3.2;
+      stroke-linecap: round;
+      stroke-dasharray: 10 8;
+      animation: dashFlow 0.9s linear infinite;
+    }
+
+    @keyframes dashFlow {
+      to { stroke-dashoffset: -18; }
+    }
+
+    .node-box {
+      fill: #fffdf8;
+      stroke: #181a1f;
+      stroke-width: 1.8;
+      rx: 10;
+      transition: all 0.28s ease;
+    }
+
+    .node-shadow {
+      fill: rgba(24, 26, 31, 0.12);
+      rx: 10;
+      transition: all 0.28s ease;
+    }
+
+    .node-group.active .node-box {
+      stroke-width: 2.6;
+      filter: drop-shadow(0 0 10px rgba(217, 78, 42, 0.22));
+    }
+
+    .node-group.active .node-shadow {
+      fill: #181a1f;
+    }
+
+    .node-group.dimmed {
+      opacity: 0.42;
+    }
+
+    .node-badge-bg {
+      rx: 4;
+    }
+
+    .node-title {
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      font-weight: 700;
+      fill: #181a1f;
+    }
+
+    .node-file {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      fill: #525763;
+    }
+
+    .node-sub {
+      font-family: var(--font-sans);
+      font-size: 11px;
+      fill: #525763;
+    }
+
+    .packet-label-bg {
+      fill: #181a1f;
+      rx: 6;
+    }
+
+    .packet-label-text {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      fill: #fffdf8;
+    }
+
+    /* Step Timeline Bar at bottom of Stage */
+    .timeline-bar {
+      padding: 12px 16px;
+      border-top: 1.5px solid var(--border);
+      background: var(--surface-muted);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      overflow-x: auto;
+    }
+
+    .step-pill {
+      flex: 1;
+      min-width: 90px;
+      padding: 7px 10px;
+      border-radius: 6px;
+      border: 1.5px solid var(--border-soft);
+      background: var(--surface);
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.16s ease;
+    }
+
+    .step-pill:hover {
+      border-color: var(--border);
+    }
+
+    .step-pill.active {
+      border-color: var(--border);
+      background: var(--ink);
+      color: var(--bg);
+    }
+
+    .step-pill.done {
+      border-color: var(--accent-read);
+      background: rgba(13, 122, 110, 0.08);
+    }
+
+    .step-pill-idx {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      opacity: 0.7;
+      display: block;
+    }
+
+    .step-pill-name {
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      display: block;
+      margin-top: 2px;
+    }
+
+    /* ── Right Inspector Panel ────────────────────────── */
+    .inspector {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-hard);
+      overflow: hidden;
+    }
+
+    .card-body {
+      padding: 15px 16px;
+    }
+
+    .step-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+
+    .step-badge {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 4px;
+      color: #fff;
+      background: var(--accent-llm);
+    }
+
+    .step-counter {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-soft);
+      font-weight: 600;
+    }
+
+    .step-title {
+      font-family: var(--font-serif);
+      font-size: 18px;
+      font-weight: 700;
+      margin-bottom: 8px;
+      line-height: 1.35;
+    }
+
+    .step-desc {
+      font-size: 13.5px;
+      line-height: 1.65;
+      color: #2b2f38;
+    }
+
+    .why-box {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-left: 3.5px solid var(--accent-lint);
+      background: rgba(200, 138, 30, 0.08);
+      border-radius: 0 6px 6px 0;
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: #4a3a14;
+    }
+
+    .why-box strong { color: #181a1f; }
+
+    /* Code / Payload Trace */
+    pre.code-trace {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      line-height: 1.55;
+      background: #1b1e25;
+      color: #e8e4d9;
+      padding: 12px 14px;
+      border-radius: 7px;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+
+    .tok-key { color: #7cc7b8; }
+    .tok-str { color: #f4b860; }
+    .tok-cmt { color: #8c95a6; font-style: italic; }
+    .tok-hi  { color: #ff7a59; font-weight: 700; }
+
+    /* Disk .memory/ Live State */
+    .disk-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .disk-file {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border: 1px solid var(--border-soft);
+      border-radius: 6px;
+      background: var(--bg);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      transition: all 0.25s ease;
+    }
+
+    .disk-file.index-file {
+      background: rgba(45, 75, 122, 0.07);
+      border-color: rgba(45, 75, 122, 0.35);
+    }
+
+    .disk-file.state-read {
+      border-color: var(--accent-read);
+      background: rgba(13, 122, 110, 0.1);
+      transform: translateX(3px);
+    }
+
+    .disk-file.state-write {
+      border-color: var(--accent-write);
+      background: rgba(217, 78, 42, 0.1);
+      transform: translateX(3px);
+    }
+
+    .disk-file.state-warn {
+      border-color: var(--accent-lint);
+      background: rgba(200, 138, 30, 0.11);
+    }
+
+    .disk-file.state-deleted {
+      opacity: 0.45;
+      text-decoration: line-through;
+      border-style: dashed;
+      background: rgba(217, 78, 42, 0.05);
+    }
+
+    .file-name {
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .file-tags {
+      display: flex;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .ftag {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-family: var(--font-mono);
+    }
+
+    .ftag-read { background: var(--accent-read); color: #fff; }
+    .ftag-write { background: var(--accent-write); color: #fff; }
+    .ftag-warn { background: var(--accent-lint); color: #fff; }
+    .ftag-ok { background: var(--accent-safe); color: #fff; }
+    .ftag-muted { background: rgba(24,26,31,0.1); color: var(--ink-soft); }
+
+    footer {
+      text-align: center;
+      padding: 10px 20px 18px;
+      font-size: 12px;
+      color: var(--ink-faint);
+      font-family: var(--font-mono);
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="brand">
+      <span class="brand-tag">13-sa-memory-maintenance</span>
+      <h1>Memory 在 Agent 中的完整执行流程</h1>
+    </div>
+    <div class="subtitle">基于当前项目真实架构：索引注入 · BM25 检索 · lastReadAt 刷新 · Lint 体检 · Dream 人机确认整理</div>
+  </div>
+  <div class="controls">
+    <button class="ctrl-btn" id="btnPrev" title="上一步 (←)">← 上一步</button>
+    <button class="ctrl-btn primary" id="btnPlay" title="播放 / 暂停 (Space)">▶ 自动播放</button>
+    <button class="ctrl-btn" id="btnNext" title="下一步 (→)">下一步 →</button>
+    <button class="ctrl-btn" id="btnSpeed" title="切换播放速度">1.0x</button>
+    <button class="ctrl-btn" id="btnReset" title="重置当前场景">↺ 重置</button>
+  </div>
+</header>
+
+<div class="scenario-bar" id="scenarioBar"></div>
+
+<main>
+  <!-- Left: Interactive Schematic -->
+  <section class="stage-panel">
+    <div class="panel-header">
+      <span>ARCHITECTURE SCHEMATIC // 数据流与模块协作</span>
+      <div class="legend">
+        <span class="legend-item"><i class="dot" style="background:var(--accent-llm)"></i>对话 / 推理</span>
+        <span class="legend-item"><i class="dot" style="background:var(--accent-read)"></i>读取 / BM25</span>
+        <span class="legend-item"><i class="dot" style="background:var(--accent-lint)"></i>Lint 扫描</span>
+        <span class="legend-item"><i class="dot" style="background:var(--accent-write)"></i>写入 / 删除</span>
+      </div>
+    </div>
+
+    <div class="canvas-wrap">
+      <svg id="flowSvg" viewBox="0 0 820 520" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arrow-llm" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#2d4b7a" />
+          </marker>
+          <marker id="arrow-read" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#0d7a6e" />
+          </marker>
+          <marker id="arrow-lint" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#c88a1e" />
+          </marker>
+          <marker id="arrow-write" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#d94e2a" />
+          </marker>
+        </defs>
+
+        <!-- Base Static Circuit Paths -->
+        <g id="baseEdges">
+          <!-- user -> prompt -->
+          <path id="e-user-prompt" class="edge-base" d="M 230 82 L 310 82" />
+          <!-- prompt -> agent -->
+          <path id="e-prompt-agent" class="edge-base" d="M 520 82 L 595 82" />
+          <!-- user -> agent (direct input/reply) -->
+          <path id="e-user-agent" class="edge-base" d="M 135 128 C 135 185, 690 185, 690 128" />
+          <!-- agent -> tool -->
+          <path id="e-agent-tool" class="edge-base" d="M 690 128 L 690 228" />
+          <!-- tool -> store -->
+          <path id="e-tool-store" class="edge-base" d="M 580 278 L 510 278" />
+          <!-- prompt -> store (buildPromptSection) -->
+          <path id="e-prompt-store" class="edge-base" d="M 415 128 L 415 228" />
+          <!-- user -> store (direct /lint command) -->
+          <path id="e-user-store" class="edge-base" d="M 135 128 C 135 278, 220 278, 290 278" />
+          <!-- store -> disk -->
+          <path id="e-store-disk" class="edge-base" d="M 400 328 L 400 398" />
+        </g>
+
+        <!-- Active Animated Edges Layer -->
+        <g id="activeEdges"></g>
+
+        <!-- 6 Architectural Nodes -->
+        <!-- 1. User / CLI -->
+        <g class="node-group" id="node-user" transform="translate(30, 36)">
+          <rect class="node-shadow" x="4" y="4" width="200" height="92" />
+          <rect class="node-box" width="200" height="92" />
+          <rect class="node-badge-bg" x="12" y="12" width="58" height="18" fill="#181a1f" />
+          <text x="41" y="24" text-anchor="middle" fill="#fffdf8" font-family="var(--font-mono)" font-size="10" font-weight="700">ENTRY</text>
+          <text class="node-title" x="78" y="25">User / CLI</text>
+          <text class="node-file" x="12" y="48">src/index.ts · commands/</text>
+          <text class="node-sub" x="12" y="68">自然语言对话 · /lint · /dream</text>
+          <text class="node-sub" x="12" y="83">人机确认门禁（确认后才落盘）</text>
+        </g>
+
+        <!-- 2. PromptBuilder -->
+        <g class="node-group" id="node-prompt" transform="translate(310, 36)">
+          <rect class="node-shadow" x="4" y="4" width="210" height="92" />
+          <rect class="node-box" width="210" height="92" />
+          <rect class="node-badge-bg" x="12" y="12" width="66" height="18" fill="#2d4b7a" />
+          <text x="45" y="24" text-anchor="middle" fill="#fffdf8" font-family="var(--font-mono)" font-size="10" font-weight="700">PROMPT</text>
+          <text class="node-title" x="86" y="25">PromptBuilder</text>
+          <text class="node-file" x="12" y="48">context/prompt-builder.ts</text>
+          <text class="node-sub" x="12" y="68">.pipe("memoryContext", ...)</text>
+          <text class="node-sub" x="12" y="83">只注入 MEMORY.md 索引摘要</text>
+        </g>
+
+        <!-- 3. AgentLoop + LLM -->
+        <g class="node-group" id="node-agent" transform="translate(595, 36)">
+          <rect class="node-shadow" x="4" y="4" width="195" height="92" />
+          <rect class="node-box" width="195" height="92" />
+          <rect class="node-badge-bg" x="12" y="12" width="54" height="18" fill="#2d4b7a" />
+          <text x="39" y="24" text-anchor="middle" fill="#fffdf8" font-family="var(--font-mono)" font-size="10" font-weight="700">BRAIN</text>
+          <text class="node-title" x="74" y="25">AgentLoop</text>
+          <text class="node-file" x="12" y="48">agent/agent-loop.ts</text>
+          <text class="node-sub" x="12" y="68">streamText + 多步工具循环</text>
+          <text class="node-sub" x="12" y="83">决策何时查/读/写/整理记忆</text>
+        </g>
+
+        <!-- 4. Memory Tool -->
+        <g class="node-group" id="node-tool" transform="translate(580, 228)">
+          <rect class="node-shadow" x="4" y="4" width="210" height="100" />
+          <rect class="node-box" width="210" height="100" />
+          <rect class="node-badge-bg" x="12" y="12" width="52" height="18" fill="#d94e2a" />
+          <text x="38" y="24" text-anchor="middle" fill="#fffdf8" font-family="var(--font-mono)" font-size="10" font-weight="700">TOOL</text>
+          <text class="node-title" x="72" y="25">memory 工具</text>
+          <text class="node-file" x="12" y="48">tools/memory-tools.ts</text>
+          <text class="node-sub" x="12" y="68">action: save | list | search</text>
+          <text class="node-sub" x="12" y="84">        read | delete | lint</text>
+        </g>
+
+        <!-- 5. MemoryStore + Engines -->
+        <g class="node-group" id="node-store" transform="translate(290, 228)">
+          <rect class="node-shadow" x="4" y="4" width="220" height="100" />
+          <rect class="node-box" width="220" height="100" />
+          <rect class="node-badge-bg" x="12" y="12" width="58" height="18" fill="#0d7a6e" />
+          <text x="41" y="24" text-anchor="middle" fill="#fffdf8" font-family="var(--font-mono)" font-size="10" font-weight="700">STORE</text>
+          <text class="node-title" x="78" y="25">MemoryStore</text>
+          <text class="node-file" x="12" y="48">memory/store · search · validator</text>
+          <text class="node-sub" x="12" y="68">BM25 排序 · Frontmatter 解析</text>
+          <text class="node-sub" x="12" y="84">lastReadAt 追踪 · 三大 Lint 规则</text>
+        </g>
+
+        <!-- 6. Disk .memory/ -->
+        <g class="node-group" id="node-disk" transform="translate(150, 398)">
+          <rect class="node-shadow" x="4" y="4" width="520" height="96" />
+          <rect class="node-box" width="520" height="96" />
+          <rect class="node-badge-bg" x="14" y="12" width="52" height="18" fill="#c88a1e" />
+          <text x="40" y="24" text-anchor="middle" fill="#fffdf8" font-family="var(--font-mono)" font-size="10" font-weight="700">DISK</text>
+          <text class="node-title" x="74" y="25">本地文件系统 .memory/</text>
+          <text class="node-file" x="260" y="25">Markdown + YAML Frontmatter</text>
+          <text class="node-sub" x="14" y="52">📑 MEMORY.md（索引目录，≤200 行）   📄 user_*.md（365天）   📄 feedback_*.md（90天）</text>
+          <text class="node-sub" x="14" y="72">📄 project_*.md（30天保质期）       📄 reference_*.md（14天保质期）</text>
+        </g>
+
+        <!-- Traveling Data Packet -->
+        <g id="packetLayer"></g>
+      </svg>
+    </div>
+
+    <div class="timeline-bar" id="timelineBar"></div>
+  </section>
+
+  <!-- Right: Inspector & Live Disk State -->
+  <aside class="inspector">
+    <div class="card">
+      <div class="panel-header">
+        <span>STEP INSPECTOR // 当前步骤详解</span>
+        <span class="step-counter" id="stepCounter">1 / 4</span>
+      </div>
+      <div class="card-body">
+        <div class="step-meta">
+          <span class="step-badge" id="stepBadge">PROMPT INJECTION</span>
+        </div>
+        <h2 class="step-title" id="stepTitle"></h2>
+        <p class="step-desc" id="stepDesc"></p>
+        <div class="why-box" id="stepWhy"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="panel-header">
+        <span>LIVE PAYLOAD // 调用与返回值</span>
+      </div>
+      <div class="card-body" style="padding: 12px;">
+        <pre class="code-trace" id="codeTrace"></pre>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="panel-header">
+        <span>.memory/ 实时磁盘状态</span>
+        <span id="diskStatusBadge" style="font-size:11px; color: var(--ink-soft);">5 条记忆 + 索引</span>
+      </div>
+      <div class="card-body" style="padding: 12px;">
+        <div class="disk-list" id="diskList"></div>
+      </div>
+    </div>
+  </aside>
+</main>
+
+<footer>
+  快捷键：Space 播放/暂停 · ← / → 切换步骤 · 1~4 切换场景 · 纯单文件 HTML（可离线直接打开）
+</footer>
+
+<script>
+const BASE_FILES = [
+  { name: "MEMORY.md", isIndex: true, tag: "索引(5条)", tagType: "muted", state: "" },
+  { name: "user_typescript-preference.md", tag: "user · 健康", tagType: "ok", state: "" },
+  { name: "project_deploy-process.md", tag: "project", tagType: "muted", state: "" },
+  { name: "project_deploy-process-2.md", tag: "project · 重复", tagType: "muted", state: "" },
+  { name: "project_legacy-auth-module.md", tag: "project", tagType: "muted", state: "" },
+  { name: "project_old-build-config.md", tag: "1080天未读", tagType: "muted", state: "" },
+];
+
+function cloneFiles(overrides = {}, extra = []) {
+  const list = BASE_FILES.map((f) => ({
+    ...f,
+    ...(overrides[f.name] || {}),
+  }));
+  return list.concat(extra);
+}
+
+const SCENARIOS = [
+  {
+    id: "boot",
+    num: "01",
+    title: "启动与索引注入",
+    steps: [
+      {
+        short: "初始化目录",
+        badge: "INIT",
+        color: "read",
+        title: "Agent 启动：初始化 .memory/ 与注册 memory 工具",
+        desc: "在 src/index.ts 启动阶段，创建 MemoryStore('.') 并执行 init() 确保 .memory/ 目录与 MEMORY.md 存在；随后把 createMemoryTool(memoryStore) 注册到 ToolRegistry，让模型具备读写与体检记忆的能力。",
+        why: "<strong>设计意图：</strong>记忆系统独立于单次会话（.sessions/），跨重启持久化；以本地 Markdown 文件存储，既方便程序解析，也方便人类直接查看和 Git 管理。",
+        activeNodes: ["user", "store", "disk"],
+        flows: [
+          { edge: "e-user-store", label: "memoryStore.init()", color: "read" },
+          { edge: "e-store-disk", label: "检查/创建 .memory/", color: "read" },
+        ],
+        code: `<span class="tok-cmt">// src/index.ts</span>
+<span class="tok-key">const</span> memoryStore = <span class="tok-key">new</span> MemoryStore(<span class="tok-str">"."</span>);
+memoryStore.init();
+registry.register(createMemoryTool(memoryStore));`,
+        files: cloneFiles({
+          "MEMORY.md": { tag: "已就绪", tagType: "ok", state: "state-read" },
+        }),
+        diskSummary: "5 条记忆 + 索引",
+      },
+      {
+        short: "组装系统提示",
+        badge: "PROMPT PIPE",
+        color: "llm",
+        title: "每轮对话前：PromptBuilder 拉取记忆索引摘要",
+        desc: "当用户输入消息时，builder.build() 按管道顺序执行 memoryContext，调用 memoryStore.buildPromptSection()。该方法只读取 MEMORY.md（上限 4000 字符）并拼上使用原则，而不会把所有记忆正文一股脑塞进上下文。",
+        why: "<strong>为什么只注索引不注全文？</strong>避免记忆库变大后撑爆 Context Window 并浪费大量 Input Token；同时保持前缀稳定，有利于 Prompt Cache 命中。",
+        activeNodes: ["user", "prompt", "store", "disk"],
+        flows: [
+          { edge: "e-user-prompt", label: "builder.build()", color: "llm" },
+          { edge: "e-prompt-store", label: "buildPromptSection()", color: "read" },
+          { edge: "e-store-disk", label: "只读 MEMORY.md", color: "read", reverse: true },
+        ],
+        code: `<span class="tok-cmt">// buildPromptSection() 注入到 System Prompt 的内容</span>
+[记忆系统] 共 5 条记忆
+记忆索引：
+- [legacy-auth-module](project_legacy-auth-module.md) — 项目认证模块的历史实现
+- [deploy-process](project_deploy-process.md) — 部署流程的关键步骤
+...
+<span class="tok-hi">原则：记忆是线索，不是事实——使用前先用工具验证</span>`,
+        files: cloneFiles({
+          "MEMORY.md": { tag: "已读取注入", tagType: "read", state: "state-read" },
+        }),
+        diskSummary: "仅读取 MEMORY.md",
+      },
+      {
+        short: "进入模型推理",
+        badge: "AGENT LOOP",
+        color: "llm",
+        title: "带索引的 System Prompt 送入 agentLoop",
+        desc: "拼装好的 currentSystem 与消息历史一起交给 agentLoop → streamText()。此时 LLM 已经知道记忆库里“大概有什么”，遇到相关问题就能按需通过 memory 工具去 search 或 read 具体正文。",
+        why: "<strong>按需加载（Progressive Disclosure）：</strong>就像先看书的目录，需要时再翻具体页码，兼顾召回能力与 Token 成本。",
+        activeNodes: ["prompt", "agent"],
+        flows: [
+          { edge: "e-prompt-agent", label: "instructions + messages", color: "llm" },
+        ],
+        code: `<span class="tok-key">await</span> agentLoop(model, registry, messages, currentSystem, budget, {
+  timestamps: contextState.timestamps,
+  tracker: contextState.tracker,  <span class="tok-cmt">// TokenTracker 水位</span>
+  usageTracker: tracker,          <span class="tok-cmt">// UsageTracker 计费</span>
+});`,
+        files: cloneFiles(),
+        diskSummary: "5 条记忆 + 索引",
+      },
+    ],
+  },
+
+  {
+    id: "rw",
+    num: "02",
+    title: "BM25 检索 · 读取刷新 · 写入",
+    steps: [
+      {
+        short: "BM25 检索",
+        badge: "SEARCH",
+        color: "read",
+        title: "用户问“部署怎么跑？” → 模型调用 memory search",
+        desc: "LLM 发现用户问题与索引里的部署记录相关，发起工具调用 memory({ action: 'search', query: '部署' })。MemoryStore.search() 调用 search.ts 中的 bm25Search，对 name(3x)/description(2x)/content(1x) 分词打分，返回带 filename 的匹配列表。",
+        why: "<strong>为什么升级为 BM25？</strong>比简单的 includes 精准得多：词频饱和（TF）、罕见词加权（IDF）与长度归一化，同时返回 filename 避免后续 read/delete 猜错文件名。",
+        activeNodes: ["agent", "tool", "store", "disk"],
+        flows: [
+          { edge: "e-agent-tool", label: "search('部署')", color: "read" },
+          { edge: "e-tool-store", label: "bm25Search()", color: "read" },
+          { edge: "e-store-disk", label: "扫描 .md 评分", color: "read" },
+        ],
+        code: `<span class="tok-cmt">// Tool Call</span>
+{ <span class="tok-key">"action"</span>: <span class="tok-str">"search"</span>, <span class="tok-key">"query"</span>: <span class="tok-str">"部署"</span> }
+
+<span class="tok-cmt">// Tool Result (BM25 排序 + 附带 filename)</span>
+搜索结果（2 条匹配）：
+  [project] deploy-process (<span class="tok-hi">project_deploy-process-2.md</span>) — 部署流程的备份说明
+  [project] deploy-process (<span class="tok-hi">project_deploy-process.md</span>) — 部署流程的关键步骤`,
+        files: cloneFiles({
+          "project_deploy-process.md": { tag: "BM25 命中", tagType: "read", state: "state-read" },
+          "project_deploy-process-2.md": { tag: "BM25 命中", tagType: "read", state: "state-read" },
+        }),
+        diskSummary: "命中 2 条相关记忆",
+      },
+      {
+        short: "读取并刷新时间",
+        badge: "READ + TOUCH",
+        color: "read",
+        title: "按 filename 读取正文，并自动刷新 lastReadAt",
+        desc: "模型调用 memory({ action: 'read', filename: 'project_deploy-process.md' })。MemoryStore.loadFile() 先经 resolveMemoryFile() 防路径穿越，读取内容后调用 touchLastReadAt() 把 frontmatter 中的 lastReadAt 更新为当前时间戳。",
+        why: "<strong>闭环的关键：</strong>如果读取时不刷新 lastReadAt，活跃记忆也会在 30 天后被 validator 误判为 never_used 僵尸记忆。",
+        activeNodes: ["agent", "tool", "store", "disk"],
+        flows: [
+          { edge: "e-agent-tool", label: "read(filename)", color: "read" },
+          { edge: "e-tool-store", label: "loadFile + touch", color: "read" },
+          { edge: "e-store-disk", label: "读正文 & 更新 lastReadAt", color: "read" },
+        ],
+        code: `<span class="tok-cmt">// Tool Call</span>
+{ <span class="tok-key">"action"</span>: <span class="tok-str">"read"</span>, <span class="tok-key">"filename"</span>: <span class="tok-str">"project_deploy-process.md"</span> }
+
+<span class="tok-cmt">// 磁盘 Frontmatter 自动更新</span>
+---
+name: deploy-process
+type: project
+<span class="tok-hi">lastReadAt: 1797403680000</span>  <span class="tok-cmt">// ← 刚被读取，保质期重置</span>
+---`,
+        files: cloneFiles({
+          "project_deploy-process.md": { tag: "lastReadAt 已刷新", tagType: "read", state: "state-read" },
+        }),
+        diskSummary: "1 条记忆保质期已刷新",
+      },
+      {
+        short: "保存新记忆",
+        badge: "SAVE",
+        color: "write",
+        title: "沉淀新信息：memory save 生成文件并同步索引",
+        desc: "当用户表达长期偏好（如“以后统一用 pnpm 不要用 npm”），模型调用 memory save。MemoryStore.save() 按 type_slug.md 规则生成文件名，写入含 lastWriteAt/lastReadAt 的 Markdown 文件，并同步更新 MEMORY.md 索引。",
+        why: "<strong>双写一致性：</strong>每次 save/delete 都会同步维护 MEMORY.md（超 200 行自动淘汰最早条目），保证下一轮 PromptBuilder 立刻可见。",
+        activeNodes: ["agent", "tool", "store", "disk"],
+        flows: [
+          { edge: "e-agent-tool", label: "save(feedback)", color: "write" },
+          { edge: "e-tool-store", label: "save() + updateIndex()", color: "write" },
+          { edge: "e-store-disk", label: "写 .md & 更新 MEMORY.md", color: "write" },
+        ],
+        code: `<span class="tok-cmt">// Tool Call</span>
+{
+  <span class="tok-key">"action"</span>: <span class="tok-str">"save"</span>,
+  <span class="tok-key">"name"</span>: <span class="tok-str">"prefer-pnpm"</span>,
+  <span class="tok-key">"type"</span>: <span class="tok-str">"feedback"</span>,
+  <span class="tok-key">"description"</span>: <span class="tok-str">"包管理器统一使用 pnpm"</span>,
+  <span class="tok-key">"content"</span>: <span class="tok-str">"安装依赖和运行脚本一律使用 pnpm，不要使用 npm。"</span>
+}`,
+        files: cloneFiles(
+          {
+            "MEMORY.md": { tag: "索引 +1 (6条)", tagType: "write", state: "state-write" },
+          },
+          [
+            { name: "feedback_prefer-pnpm.md", tag: "NEW · 90天", tagType: "write", state: "state-write" },
+          ]
+        ),
+        diskSummary: "6 条记忆 + 索引已同步",
+      },
+    ],
+  },
+
+  {
+    id: "lint",
+    num: "03",
+    title: "记忆库体检 (/lint)",
+    steps: [
+      {
+        short: "触发 /lint",
+        badge: "COMMAND",
+        color: "lint",
+        title: "用户输入 /lint：零 LLM 成本直接扫描本地记忆",
+        desc: "在 CLI 中输入 /lint，commands/memory.ts 拦截该快捷命令，不经过 LLM，直接调用 ctx.memoryStore.lint() 对全库做静态规则体检。",
+        why: "<strong>零 Token 成本体检：</strong>确定性的健康度检查（路径是否存在、是否超时未读、是否重名）用纯 TypeScript 规则跑完，又快又省钱。",
+        activeNodes: ["user", "store"],
+        flows: [
+          { edge: "e-user-store", label: "/lint → memoryStore.lint()", color: "lint" },
+        ],
+        code: `<span class="tok-cmt">// src/commands/memory.ts</span>
+<span class="tok-key">if</span> (cmd === <span class="tok-str">"/lint"</span>) {
+  <span class="tok-key">const</span> reports = ctx.memoryStore!.lint();
+  <span class="tok-cmt">// 直接输出报告，不消耗任何模型 Token</span>
+}`,
+        files: cloneFiles(),
+        diskSummary: "准备扫描 5 条记忆",
+      },
+      {
+        short: "解析 Frontmatter",
+        badge: "PARSE",
+        color: "lint",
+        title: "读取所有 .md 并解析元数据与时间戳",
+        desc: "MemoryStore.list() 遍历 .memory/ 下所有非索引 .md 文件，通过 parseFrontmatter()（兼容 Windows CRLF）提取 name、type、content 以及 lastReadAt / lastWriteAt。",
+        why: "<strong>数据准备：</strong>如果漏解析 lastReadAt 或不兼容 Windows 的 \\r\\n 换行，过期检测就会静默失效。",
+        activeNodes: ["store", "disk"],
+        flows: [
+          { edge: "e-store-disk", label: "readdir + parseFrontmatter", color: "lint", reverse: true },
+        ],
+        code: `<span class="tok-cmt">// .memory/project_old-build-config.md</span>
+---
+name: old-build-config
+type: project
+lastWriteAt: 1704067200000
+<span class="tok-hi">lastReadAt:  1704067200000</span>  <span class="tok-cmt">// 2024-01-01，已过期 1080 天</span>
+---`,
+        files: cloneFiles({
+          "project_old-build-config.md": { tag: "解析 lastReadAt", tagType: "warn", state: "state-warn" },
+        }),
+        diskSummary: "5 条记忆已解析",
+      },
+      {
+        short: "三大规则校验",
+        badge: "VALIDATOR",
+        color: "lint",
+        title: "validator.ts 执行三大健康度规则",
+        desc: "lintAll() 逐条运行三个检测器：① stale_path（正则抽取正文中的文件路径并用 fs.existsSync 核验）；② never_used（对比不同 type 的保质期：user 365天 / feedback 90天 / project 30天 / reference 14天）；③ duplicate_name（统计同名记忆）。",
+        why: "<strong>为什么按类型分级保质期？</strong>用户习惯（user）一年都不会变，而项目架构（project）和外部链接（reference）几周就可能过时。",
+        activeNodes: ["store", "disk"],
+        flows: [
+          { edge: "e-store-disk", label: "existsSync + TTL + 去重", color: "lint" },
+        ],
+        code: `<span class="tok-cmt">// 检出 4 条问题记忆：</span>
+1. project_deploy-process-2.md  → <span class="tok-hi">[duplicate_name]</span> 同名 2 条
+2. project_deploy-process.md    → <span class="tok-hi">[stale_path]</span> docs/deployment-guide.md 等 + <span class="tok-hi">[duplicate_name]</span>
+3. project_legacy-auth-module.md → <span class="tok-hi">[stale_path]</span> src/legacy/auth.ts 等
+4. project_old-build-config.md  → <span class="tok-hi">[stale_path]</span> webpack.config.js + <span class="tok-hi">[never_used]</span> 1080天`,
+        files: cloneFiles({
+          "project_deploy-process.md": { tag: "stale + dup", tagType: "warn", state: "state-warn" },
+          "project_deploy-process-2.md": { tag: "duplicate", tagType: "warn", state: "state-warn" },
+          "project_legacy-auth-module.md": { tag: "stale_path", tagType: "warn", state: "state-warn" },
+          "project_old-build-config.md": { tag: "stale + 1080天", tagType: "warn", state: "state-warn" },
+        }),
+        diskSummary: "检出 4 条警告，1 条健康",
+      },
+    ],
+  },
+
+  {
+    id: "dream",
+    num: "04",
+    title: "人机协同整理 (/dream)",
+    steps: [
+      {
+        short: "注入只读约束",
+        badge: "DREAM PLAN",
+        color: "llm",
+        title: "用户输入 /dream：注入“严禁直接修改”的整理指令",
+        desc: "commands/dream.ts 把 DREAM_PROMPT 作为用户消息推入对话，带着预算 budget、TokenTracker 和 UsageTracker 启动 agentLoop。Prompt 开头明确强约束：本轮只扫描分析，严禁调用 memory save / delete。",
+        why: "<strong>Human-in-the-Loop（先方案后执行）：</strong>删除与覆盖属于不可逆操作，把决策权留给用户，避免启发式规则误杀仍有价值的历史记忆。",
+        activeNodes: ["user", "prompt", "agent"],
+        flows: [
+          { edge: "e-user-prompt", label: "/dream → DREAM_PROMPT", color: "llm" },
+          { edge: "e-prompt-agent", label: "只读约束 + 索引", color: "llm" },
+        ],
+        code: `<span class="tok-cmt">// src/commands/dream.ts</span>
+<span class="tok-hi">重要约束：本轮只做扫描和分析，严禁调用 memory save 或 delete！</span>
+阶段 1：调用 memory lint 扫描全库
+阶段 2：按编号输出建议清单（[删除]/[合并]/[更新]/[保留观察]）
+阶段 3：询问用户确认（全部执行 / 指定编号 / 取消）`,
+        files: cloneFiles(),
+        diskSummary: "磁盘零修改（安全）",
+      },
+      {
+        short: "模型调 lint",
+        badge: "SCAN",
+        color: "lint",
+        title: "阶段 1：Agent 调用 memory lint 获取全库体检报告",
+        desc: "Agent 在 agentLoop 中自动调用 memory({ action: 'lint' })。工具直接返回每条异常记忆的 filename、问题清单和正文预览，模型无需再逐个调用 read，一步拿齐决策信息。",
+        why: "<strong>减少多步往返：</strong>把内容预览打包在 lint 报告里，既省 Token 又减少工具调用轮次。",
+        activeNodes: ["agent", "tool", "store", "disk"],
+        flows: [
+          { edge: "e-agent-tool", label: "memory({ action: 'lint' })", color: "lint" },
+          { edge: "e-tool-store", label: "memoryStore.lint()", color: "lint" },
+          { edge: "e-store-disk", label: "只读扫描 .memory/", color: "lint", reverse: true },
+        ],
+        code: `<span class="tok-cmt">// Tool Call</span>
+{ <span class="tok-key">"action"</span>: <span class="tok-str">"lint"</span> }
+
+<span class="tok-cmt">// Tool Result (含 filename + issues + preview)</span>
+发现 4 条存在问题的记忆：
+- filename: project_old-build-config.md [stale_path, never_used]
+- filename: project_legacy-auth-module.md [stale_path]
+- filename: project_deploy-process.md & -2.md [duplicate_name]`,
+        files: cloneFiles({
+          "project_deploy-process.md": { tag: "待评审", tagType: "warn", state: "state-warn" },
+          "project_deploy-process-2.md": { tag: "待评审", tagType: "warn", state: "state-warn" },
+          "project_legacy-auth-module.md": { tag: "待评审", tagType: "warn", state: "state-warn" },
+          "project_old-build-config.md": { tag: "待评审", tagType: "warn", state: "state-warn" },
+        }),
+        diskSummary: "仅只读扫描，未修改文件",
+      },
+      {
+        short: "输出清单待确认",
+        badge: "WAIT CONFIRM",
+        color: "lint",
+        title: "阶段 2 & 3：输出编号整理清单，暂停等待用户拍板",
+        desc: "LLM 分析报告后直接向用户输出结构化清单（标注编号、操作类型、filename、理由和合并摘要），随后结束本轮 agentLoop，把控制权交回 CLI 等待你输入。此时磁盘上没有任何文件被改动。",
+        why: "<strong>可取消、可部分执行：</strong>你可以说“全部执行”，也可以精准挑选“只执行 1 和 2，3 先保留”。",
+        activeNodes: ["agent", "user"],
+        flows: [
+          { edge: "e-user-agent", label: "返回编号清单，等待确认", color: "lint", reverse: true },
+        ],
+        code: `<span class="tok-cmt">// 模型输出的整理清单（此时尚未改任何文件）：</span>
+1. <span class="tok-hi">[删除]</span> project_old-build-config.md — 路径失效且 1080 天未读
+2. <span class="tok-hi">[合并]</span> 保留 project_deploy-process.md，删除废弃的 -2.md
+3. <span class="tok-str">[保留观察]</span> project_legacy-auth-module.md — 路径失效，请确认是否已重构
+
+👉 请回复「全部执行」、指定编号（如「只执行 1、2」）或「取消」？`,
+        files: cloneFiles({
+          "project_old-build-config.md": { tag: "拟删除 #1", tagType: "warn", state: "state-warn" },
+          "project_deploy-process-2.md": { tag: "拟删除 #2", tagType: "warn", state: "state-warn" },
+          "project_deploy-process.md": { tag: "拟合并 #2", tagType: "warn", state: "state-warn" },
+          "project_legacy-auth-module.md": { tag: "待确认 #3", tagType: "muted", state: "" },
+        }),
+        diskSummary: "等待用户确认（0 修改）",
+      },
+      {
+        short: "确认后落盘",
+        badge: "EXECUTE",
+        color: "write",
+        title: "用户回复“只执行 1、2” → 精准执行并同步 MEMORY.md",
+        desc: "收到你的明确指令后，下一轮 agentLoop 只针对编号 1 和 2 调用 memory delete / memory save：删除过期与重复文件、更新合并后的部署文档，并自动同步 MEMORY.md；编号 3 按你的要求原样保留。",
+        why: "<strong>闭环完成：</strong>记忆库变得干净准确，同时没有一字节数据在未经你允许的情况下被删除。",
+        activeNodes: ["user", "agent", "tool", "store", "disk"],
+        flows: [
+          { edge: "e-user-agent", label: "用户: 只执行 1、2", color: "llm" },
+          { edge: "e-agent-tool", label: "delete + save", color: "write" },
+          { edge: "e-tool-store", label: "执行变更 & 同步索引", color: "write" },
+          { edge: "e-store-disk", label: "更新 .memory/ 文件", color: "write" },
+        ],
+        code: `<span class="tok-cmt">// 用户确认后触发的工具调用：</span>
+1. memory({ <span class="tok-key">action</span>: <span class="tok-str">"delete"</span>, <span class="tok-key">filename</span>: <span class="tok-str">"project_old-build-config.md"</span> })
+2. memory({ <span class="tok-key">action</span>: <span class="tok-str">"save"</span>,   <span class="tok-key">name</span>: <span class="tok-str">"deploy-process"</span>, ... })
+3. memory({ <span class="tok-key">action</span>: <span class="tok-str">"delete"</span>, <span class="tok-key">filename</span>: <span class="tok-str">"project_deploy-process-2.md"</span> })
+<span class="tok-cmt">// #3 project_legacy-auth-module.md 未授权 → 原样保留</span>`,
+        files: cloneFiles({
+          "MEMORY.md": { tag: "已同步(3条)", tagType: "ok", state: "state-write" },
+          "project_deploy-process.md": { tag: "已合并更新", tagType: "ok", state: "state-write" },
+          "project_deploy-process-2.md": { tag: "已删除", tagType: "write", state: "state-deleted" },
+          "project_old-build-config.md": { tag: "已删除", tagType: "write", state: "state-deleted" },
+          "project_legacy-auth-module.md": { tag: "已保留", tagType: "muted", state: "" },
+        }),
+        diskSummary: "清理完成：剩余 3 条记忆",
+      },
+    ],
+  },
+];
+
+const COLOR_MAP = {
+  llm: "#2d4b7a",
+  read: "#0d7a6e",
+  lint: "#c88a1e",
+  write: "#d94e2a",
+};
+
+let currentScenarioIdx = 0;
+let currentStepIdx = 0;
+let playing = false;
+let playTimer = null;
+const SPEEDS = [1, 1.5, 0.75];
+let speedIdx = 0;
+let packetRafIds = [];
+
+const scenarioBar = document.getElementById("scenarioBar");
+const timelineBar = document.getElementById("timelineBar");
+const activeEdgesG = document.getElementById("activeEdges");
+const packetLayer = document.getElementById("packetLayer");
+const btnPrev = document.getElementById("btnPrev");
+const btnNext = document.getElementById("btnNext");
+const btnPlay = document.getElementById("btnPlay");
+const btnSpeed = document.getElementById("btnSpeed");
+const btnReset = document.getElementById("btnReset");
+
+function renderScenarioTabs() {
+  scenarioBar.innerHTML = SCENARIOS.map(
+    (sc, idx) => `
+    <button class="scenario-btn ${idx === currentScenarioIdx ? "active" : ""}" data-idx="${idx}">
+      <span class="scenario-num">${sc.num}</span>
+      <span>${sc.title}</span>
+    </button>
+  `
+  ).join("");
+
+  scenarioBar.querySelectorAll(".scenario-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      stopPlay();
+      currentScenarioIdx = Number(btn.dataset.idx);
+      currentStepIdx = 0;
+      renderAll();
+    });
+  });
+}
+
+function renderTimeline() {
+  const sc = SCENARIOS[currentScenarioIdx];
+  timelineBar.innerHTML = sc.steps
+    .map((st, idx) => {
+      const cls =
+        idx === currentStepIdx ? "active" : idx < currentStepIdx ? "done" : "";
+      return `
+      <button class="step-pill ${cls}" data-step="${idx}">
+        <span class="step-pill-idx">STEP ${idx + 1}</span>
+        <span class="step-pill-name">${st.short}</span>
+      </button>`;
+    })
+    .join("");
+
+  timelineBar.querySelectorAll(".step-pill").forEach((pill) => {
+    pill.addEventListener("click", () => {
+      stopPlay();
+      currentStepIdx = Number(pill.dataset.step);
+      renderAll();
+    });
+  });
+}
+
+let animGen = 0;
+
+function clearPacketAnimations() {
+  animGen++;
+  packetLayer.innerHTML = "";
+  activeEdgesG.innerHTML = "";
+}
+
+function animateFlow(flow, delayMs) {
+  const myGen = animGen;
+  const basePath = document.getElementById(flow.edge);
+  if (!basePath) return;
+
+  const d = basePath.getAttribute("d");
+  const strokeColor = COLOR_MAP[flow.color] || COLOR_MAP.llm;
+
+  const activePath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  activePath.setAttribute("d", d);
+  activePath.setAttribute("class", "edge-active");
+  activePath.setAttribute("stroke", strokeColor);
+  if (flow.reverse) {
+    activePath.setAttribute("marker-start", `url(#arrow-${flow.color})`);
+  } else {
+    activePath.setAttribute("marker-end", `url(#arrow-${flow.color})`);
+  }
+  activeEdgesG.appendChild(activePath);
+
+  const totalLen = activePath.getTotalLength();
+
+  // Traveling glowing dot
+  const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+  dot.setAttribute("r", "6");
+  dot.setAttribute("fill", strokeColor);
+  dot.setAttribute("stroke", "#fffdf8");
+  dot.setAttribute("stroke-width", "2");
+  packetLayer.appendChild(dot);
+
+  // Midpoint label pill
+  const midPt = activePath.getPointAtLength(totalLen * 0.5);
+  const labelG = document.createElementNS("http://www.w3.org/2000/svg", "g");
+  const textEl = document.createElementNS("http://www.w3.org/2000/svg", "text");
+  textEl.setAttribute("class", "packet-label-text");
+  textEl.setAttribute("text-anchor", "middle");
+  textEl.setAttribute("dominant-baseline", "central");
+  textEl.textContent = flow.label;
+
+  const estWidth = Math.max(88, flow.label.length * 7.6 + 18);
+  const rectEl = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+  rectEl.setAttribute("class", "packet-label-bg");
+  rectEl.setAttribute("x", -estWidth / 2);
+  rectEl.setAttribute("y", -11);
+  rectEl.setAttribute("width", estWidth);
+  rectEl.setAttribute("height", 22);
+  rectEl.setAttribute("fill", strokeColor);
+
+  labelG.appendChild(rectEl);
+  labelG.appendChild(textEl);
+  labelG.setAttribute("transform", `translate(${midPt.x}, ${midPt.y - 16})`);
+  packetLayer.appendChild(labelG);
+
+  const duration = 1600 / SPEEDS[speedIdx];
+  let startTime = null;
+
+  function tick(ts) {
+    if (myGen !== animGen) return;
+    if (!startTime) startTime = ts + delayMs;
+    const elapsed = ts - startTime;
+    if (elapsed >= 0) {
+      const progress = (elapsed % duration) / duration;
+      const dist = flow.reverse ? totalLen * (1 - progress) : totalLen * progress;
+      const pt = activePath.getPointAtLength(dist);
+      dot.setAttribute("cx", pt.x);
+      dot.setAttribute("cy", pt.y);
+      dot.setAttribute("opacity", "1");
+    } else {
+      dot.setAttribute("opacity", "0");
+    }
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+}
+
+function renderAll() {
+  const sc = SCENARIOS[currentScenarioIdx];
+  const st = sc.steps[currentStepIdx];
+
+  renderScenarioTabs();
+  renderTimeline();
+
+  // Nodes highlight
+  document.querySelectorAll(".node-group").forEach((el) => {
+    const id = el.id.replace("node-", "");
+    el.classList.remove("active", "dimmed");
+    if (st.activeNodes.includes(id)) {
+      el.classList.add("active");
+    } else {
+      el.classList.add("dimmed");
+    }
+  });
+
+  // Edges & packets
+  clearPacketAnimations();
+  st.flows.forEach((f, idx) => animateFlow(f, idx * 240));
+
+  // Inspector
+  document.getElementById("stepCounter").textContent = `${currentStepIdx + 1} / ${sc.steps.length}`;
+  const badge = document.getElementById("stepBadge");
+  badge.textContent = st.badge;
+  badge.style.background = COLOR_MAP[st.color] || COLOR_MAP.llm;
+  document.getElementById("stepTitle").textContent = st.title;
+  document.getElementById("stepDesc").textContent = st.desc;
+  document.getElementById("stepWhy").innerHTML = st.why;
+  document.getElementById("codeTrace").innerHTML = st.code;
+
+  // Disk Live Snapshot
+  document.getElementById("diskStatusBadge").textContent = st.diskSummary;
+  const diskList = document.getElementById("diskList");
+  diskList.innerHTML = st.files
+    .map(
+      (f) => `
+      <div class="disk-file ${f.isIndex ? "index-file" : ""} ${f.state || ""}">
+        <span class="file-name">${f.isIndex ? "📑" : "📄"} ${f.name}</span>
+        <span class="file-tags">
+          <span class="ftag ftag-${f.tagType || "muted"}">${f.tag}</span>
+        </span>
+      </div>
+    `
+    )
+    .join("");
+
+  // Buttons state
+  btnPrev.disabled = currentStepIdx === 0 && currentScenarioIdx === 0;
+  const isVeryLast =
+    currentScenarioIdx === SCENARIOS.length - 1 &&
+    currentStepIdx === sc.steps.length - 1;
+  btnNext.disabled = isVeryLast;
+}
+
+function nextStep() {
+  const sc = SCENARIOS[currentScenarioIdx];
+  if (currentStepIdx < sc.steps.length - 1) {
+    currentStepIdx++;
+    renderAll();
+    return true;
+  } else if (currentScenarioIdx < SCENARIOS.length - 1) {
+    currentScenarioIdx++;
+    currentStepIdx = 0;
+    renderAll();
+    return true;
+  }
+  return false;
+}
+
+function prevStep() {
+  if (currentStepIdx > 0) {
+    currentStepIdx--;
+    renderAll();
+  } else if (currentScenarioIdx > 0) {
+    currentScenarioIdx--;
+    currentStepIdx = SCENARIOS[currentScenarioIdx].steps.length - 1;
+    renderAll();
+  }
+}
+
+function startPlay() {
+  playing = true;
+  btnPlay.classList.add("playing");
+  btnPlay.textContent = "⏸ 暂停播放";
+  const interval = 4200 / SPEEDS[speedIdx];
+  playTimer = setInterval(() => {
+    const moved = nextStep();
+    if (!moved) stopPlay();
+  }, interval);
+}
+
+function stopPlay() {
+  playing = false;
+  btnPlay.classList.remove("playing");
+  btnPlay.textContent = "▶ 自动播放";
+  if (playTimer) {
+    clearInterval(playTimer);
+    playTimer = null;
+  }
+}
+
+btnPlay.addEventListener("click", () => {
+  if (playing) {
+    stopPlay();
+  } else {
+    const sc = SCENARIOS[currentScenarioIdx];
+    if (
+      currentScenarioIdx === SCENARIOS.length - 1 &&
+      currentStepIdx === sc.steps.length - 1
+    ) {
+      currentScenarioIdx = 0;
+      currentStepIdx = 0;
+      renderAll();
+    }
+    startPlay();
+  }
+});
+
+btnNext.addEventListener("click", () => { stopPlay(); nextStep(); });
+btnPrev.addEventListener("click", () => { stopPlay(); prevStep(); });
+btnReset.addEventListener("click", () => {
+  stopPlay();
+  currentStepIdx = 0;
+  renderAll();
+});
+btnSpeed.addEventListener("click", () => {
+  speedIdx = (speedIdx + 1) % SPEEDS.length;
+  btnSpeed.textContent = SPEEDS[speedIdx].toFixed(2).replace(/\.00$/, ".0") + "x";
+  if (playing) {
+    stopPlay();
+    startPlay();
+  } else {
+    renderAll();
+  }
+});
+
+window.addEventListener("keydown", (e) => {
+  if (e.code === "Space") {
+    e.preventDefault();
+    btnPlay.click();
+  } else if (e.key === "ArrowRight") {
+    stopPlay();
+    nextStep();
+  } else if (e.key === "ArrowLeft") {
+    stopPlay();
+    prevStep();
+  } else if (["1", "2", "3", "4"].includes(e.key)) {
+    stopPlay();
+    currentScenarioIdx = Number(e.key) - 1;
+    currentStepIdx = 0;
+    renderAll();
+  }
+});
+
+renderAll();
+</script>
+</body>
+</html>
