@@ -23,7 +23,7 @@ export interface AgentLoopContextOptions {
   defenseConfig?: DefenseConfig;
 }
 
-const MAX_STEPS = 15;
+const MAX_STEPS = 30;
 const MAX_RETRIES = 3;
 
 export async function agentLoop(

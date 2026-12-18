@@ -2,7 +2,7 @@ import { createOpenAI } from "@ai-sdk/openai";
 import { type ModelMessage } from "ai";
 import "dotenv/config";
 import { createInterface } from "node:readline";
-import { agentLoop, BudgetState } from "./agent/agent-loop.js";
+import { agentLoop, BudgetState } from "./agent/loop.js";
 import { contextCommands } from "./commands/context.js";
 import { debugCommands } from "./commands/debug.js";
 import { dreamCommands } from "./commands/dream.js";
@@ -43,6 +43,7 @@ import { UsageTracker } from "./usage/tracker.js";
 import { PluginManager } from "./plugins/manager.js";
 import { PluginDefinition } from "./plugins/type.js";
 import { supabasePlugin } from "./plugins/supabase-plugin.js";
+import { createPluginCommands } from "./commands/plugins.js";
 
 const budget: BudgetState = { used: 0, limit: 320000 };
 const tracker = new UsageTracker(".usage/today.jsonl");
@@ -92,6 +93,7 @@ const dispatch = createDispatcher([
   ...ragCommands,
   ...dreamCommands,
   ...createSkillCommands(skillLoader, activeSkills),
+  ...createPluginCommands(pluginManager, availablePlugins),
 ]);
 
 async function main() {

@@ -95,7 +95,21 @@ export const editFileTool: ToolDefinition = {
     if (!existsSync(resolved)) return `文件不存在: ${path}`;
 
     const content = readFileSync(resolved, "utf-8");
-    const count = content.split(old_string).length - 1;
+    const isCRLF = content.includes("\r\n");
+    let target = old_string;
+    let replacement = new_string;
+    let count = content.split(target).length - 1;
+
+    if (
+      count === 0 &&
+      isCRLF &&
+      old_string.includes("\n") &&
+      !old_string.includes("\r\n")
+    ) {
+      target = old_string.replace(/\n/g, "\r\n");
+      replacement = new_string.replace(/\r?\n/g, "\r\n");
+      count = content.split(target).length - 1;
+    }
 
     if (count === 0) {
       return `未找到匹配内容。请检查 old_string 是否与文件中的文本完全一致（包括空格和换行）`;
@@ -104,7 +118,7 @@ export const editFileTool: ToolDefinition = {
       return `找到 ${count} 处匹配，请提供更多上下文让 old_string 唯一`;
     }
 
-    const updated = content.replace(old_string, new_string);
+    const updated = content.replace(target, () => replacement);
     writeFileSync(resolved, updated, "utf-8");
     return `已替换 ${path} 中的内容（${old_string.length} → ${new_string.length} 字符）`;
   },

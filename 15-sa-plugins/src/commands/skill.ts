@@ -1,5 +1,5 @@
 import { type ModelMessage } from "ai";
-import { agentLoop } from "../agent/agent-loop.js";
+import { agentLoop } from "../agent/loop.js";
 import type { CommandHandler } from "./index.js";
 import type { SkillDefinition, SkillLoader } from "../skills/loader.js";
 
@@ -154,18 +154,20 @@ export function createSkillCommands(
           tracker: ctx.tokenTracker,
           usageTracker: ctx.tracker,
         },
-      ).then(async () => {
-        const newMessages = ctx.messages.slice(beforeLen);
-        const now = Date.now();
-        for (let i = beforeLen; i < ctx.messages.length; i++)
-          ctx.timestamps.set(i, now);
-        ctx.sessionStore.appendAll(newMessages);
-        await ctx.runPostTurn?.();
-        ctx.ask();
-      }).catch((err) => {
-        console.error(`\n[skills] 执行 ${name} 失败:`, err);
-        ctx.ask();
-      });
+      )
+        .then(async () => {
+          const newMessages = ctx.messages.slice(beforeLen);
+          const now = Date.now();
+          for (let i = beforeLen; i < ctx.messages.length; i++)
+            ctx.timestamps.set(i, now);
+          ctx.sessionStore.appendAll(newMessages);
+          await ctx.runPostTurn?.();
+          ctx.ask();
+        })
+        .catch((err) => {
+          console.error(`\n[skills] 执行 ${name} 失败:`, err);
+          ctx.ask();
+        });
 
       return "async";
     },

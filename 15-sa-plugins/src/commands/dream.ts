@@ -1,5 +1,5 @@
 import { type ModelMessage } from "ai";
-import { agentLoop } from "../agent/agent-loop.js";
+import { agentLoop } from "../agent/loop.js";
 import type { CommandHandler } from "./index.js";
 
 const DREAM_PROMPT = [
@@ -43,18 +43,20 @@ export const dreamCommands: CommandHandler[] = [
         tracker: ctx.tokenTracker,
         usageTracker: ctx.tracker,
       },
-    ).then(() => {
-      const newMessages = ctx.messages.slice(beforeLen);
-      const now = Date.now();
-      for (let i = beforeLen; i < ctx.messages.length; i++)
-        ctx.timestamps.set(i, now);
-      ctx.sessionStore.appendAll(newMessages);
-      console.log(`  [dream 清单已生成，等待你确认是否执行]\n`);
-      ctx.ask();
-    }).catch((err) => {
-      console.error(`  [dream 失败]`, err);
-      ctx.ask();
-    });
+    )
+      .then(() => {
+        const newMessages = ctx.messages.slice(beforeLen);
+        const now = Date.now();
+        for (let i = beforeLen; i < ctx.messages.length; i++)
+          ctx.timestamps.set(i, now);
+        ctx.sessionStore.appendAll(newMessages);
+        console.log(`  [dream 清单已生成，等待你确认是否执行]\n`);
+        ctx.ask();
+      })
+      .catch((err) => {
+        console.error(`  [dream 失败]`, err);
+        ctx.ask();
+      });
 
     return "async";
   },

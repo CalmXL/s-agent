@@ -28,7 +28,9 @@ export const globTool: ToolDefinition = {
     pattern: string;
     path?: string;
   }) => {
-    const results = await fg(pattern, {
+    const normalizedPattern =
+      process.platform === "win32" ? pattern.replace(/\\/g, "/") : pattern;
+    const results = await fg(normalizedPattern, {
       cwd: resolve(path),
       ignore: ["node_modules/**", ".git/**"],
       dot: false,

@@ -231,7 +231,8 @@ function detectToolIntent(prompt: any[]): ToolCallIntent | null {
     return { toolName: 'glob', args: { pattern: '**/*.ts' } };
   }
   if (text.includes('测试bash') || text.includes('test bash')) {
-    return { toolName: 'bash', args: { command: 'echo "Hello from bash!" && date' } };
+    const command = process.platform === 'win32' ? 'echo Hello from bash! && date /t' : 'echo "Hello from bash!" && date';
+    return { toolName: 'bash', args: { command } };
   }
   if (text.includes('目录') || text.includes('文件列表') || text.includes('ls')) {
     return { toolName: 'list_directory', args: { path: '.' } };

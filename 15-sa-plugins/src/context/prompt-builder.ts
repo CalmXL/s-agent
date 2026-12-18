@@ -43,7 +43,14 @@ export class PromptBuilder {
 }
 
 export function coreRules(): PipeFn {
+  const osInfo =
+    process.platform === "win32"
+      ? `Windows (${process.arch})，bash 工具实际运行在 cmd.exe 下`
+      : process.platform === "darwin"
+        ? `macOS (${process.arch})`
+        : `${process.platform} (${process.arch})`;
   return () => `你是 Super Agent，一个有工具调用能力的 AI 助手。
+当前运行环境：${osInfo}。
 你的行为准则：
 - 先读文件再修改，不要凭记忆编辑
 - 不要加没被要求的功能

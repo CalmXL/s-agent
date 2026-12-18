@@ -1,5 +1,19 @@
 import type { PluginDefinition, PluginApi } from "./type.js";
 
+const POSTGREST_OP_RE =
+  /^(eq|neq|gt|gte|lt|lte|like|ilike|match|imatch|in|is|fts|plfts|phfts|wfts|cs|cd|ov|sl|sr|nxr|nxl|adj|not)\./;
+
+function formatError(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+function parseTotalFromRange(range: string | null, fallback: number): number {
+  if (!range) return fallback;
+  const totalPart = range.split("/")[1];
+  const parsed = totalPart ? Number(totalPart) : Number.NaN;
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
 export const supabasePlugin: PluginDefinition = {
   name: "supabase",
   version: "1.0.0",
@@ -11,11 +25,45 @@ export const supabasePlugin: PluginDefinition = {
 
   activate(api: PluginApi) {
     const config = api.getConfig();
-    const url = config.supabaseUrl as string;
-    const key = config.supabaseKey as string;
+    const rawUrl = (config.supabaseUrl as string) || "";
+    const key = (config.supabaseKey as string) || "";
+    const baseUrl = rawUrl.replace(/\/+$/, "");
+    const useMock = !baseUrl || !key;
 
-    if (!url || !key) {
+    if (useMock) {
       api.log("未配置 SUPABASE_URL / SUPABASE_KEY，使用 Mock 模式");
+    }
+
+    async function restRequest(path: string, init: RequestInit = {}) {
+      const res = await fetch(`${baseUrl}${path}`, {
+        ...init,
+        headers: {
+          apikey: key,
+          Authorization: `Bearer ${key}`,
+          ...init.headers,
+        },
+        signal: AbortSignal.timeout(10000),
+      });
+
+      const text = await res.text();
+      let data: any = null;
+      if (text) {
+        try {
+          data = JSON.parse(text);
+        } catch {
+          data = text;
+        }
+      }
+
+      if (!res.ok) {
+        const detail =
+          (data && typeof data === "object" && (data.message || data.error)) ||
+          text ||
+          res.statusText;
+        throw new Error(`HTTP ${res.status}: ${detail}`);
+      }
+
+      return { data, headers: res.headers };
     }
 
     api.registerTools([
@@ -26,13 +74,25 @@ export const supabasePlugin: PluginDefinition = {
         isConcurrencySafe: true,
         isReadOnly: true,
         execute: async () => {
-          if (!url) {
+          if (useMock) {
             return JSON.stringify({
               tables: ["users", "posts", "comments", "sessions"],
               note: "Mock 模式 — 配置 SUPABASE_URL 和 SUPABASE_KEY 连接真实数据库",
             });
           }
-          return `连接 ${url} 查询表列表...`;
+          try {
+            const { data } = await restRequest("/rest/v1/", {
+              headers: { Accept: "application/openapi+json" },
+            });
+            const paths = Object.keys(data?.paths ?? {});
+            const tables = paths
+              .filter((p) => p.startsWith("/") && p !== "/" && !p.startsWith("/rpc/"))
+              .map((p) => p.slice(1))
+              .sort();
+            return JSON.stringify({ tables, total: tables.length });
+          } catch (err) {
+            return JSON.stringify({ error: `查询表列表失败: ${formatError(err)}` });
+          }
         },
       },
       {
@@ -60,7 +120,7 @@ export const supabasePlugin: PluginDefinition = {
           limit?: number;
         }) => {
           const { table, select = "*", where, limit = 10 } = input;
-          if (!url) {
+          if (useMock) {
             const mockData: Record<string, any[]> = {
               users: [
                 {
@@ -104,7 +164,40 @@ export const supabasePlugin: PluginDefinition = {
               total: filtered.length,
             });
           }
-          return `SELECT ${select} FROM ${table}${where ? ` WHERE ${where}` : ""} LIMIT ${limit}`;
+          try {
+            const params = new URLSearchParams();
+            params.set("select", select);
+            params.set("limit", String(limit));
+            if (where) {
+              for (const part of where.split(/\s+and\s+|,/i)) {
+                const trimmed = part.trim();
+                const eqIdx = trimmed.indexOf("=");
+                if (eqIdx === -1) continue;
+                const field = trimmed.slice(0, eqIdx).trim();
+                const rawVal = trimmed
+                  .slice(eqIdx + 1)
+                  .trim()
+                  .replace(/^['"]|['"]$/g, "");
+                if (!field) continue;
+                params.append(
+                  field,
+                  POSTGREST_OP_RE.test(rawVal) ? rawVal : `eq.${rawVal}`,
+                );
+              }
+            }
+            const { data, headers } = await restRequest(
+              `/rest/v1/${encodeURIComponent(table)}?${params.toString()}`,
+              { headers: { Prefer: "count=exact" } },
+            );
+            const rows = Array.isArray(data) ? data : [];
+            return JSON.stringify({
+              table,
+              rows,
+              total: parseTotalFromRange(headers.get("content-range"), rows.length),
+            });
+          } catch (err) {
+            return JSON.stringify({ error: `查询表 ${table} 失败: ${formatError(err)}` });
+          }
         },
       },
       {
@@ -125,7 +218,7 @@ export const supabasePlugin: PluginDefinition = {
           data: Record<string, unknown>;
         }) => {
           const { table, data } = input;
-          if (!url) {
+          if (useMock) {
             return JSON.stringify({
               success: true,
               table,
@@ -133,7 +226,26 @@ export const supabasePlugin: PluginDefinition = {
               note: "Mock 模式",
             });
           }
-          return `INSERT INTO ${table} — ${JSON.stringify(data)}`;
+          try {
+            const { data: inserted } = await restRequest(
+              `/rest/v1/${encodeURIComponent(table)}`,
+              {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  Prefer: "return=representation",
+                },
+                body: JSON.stringify(data),
+              },
+            );
+            return JSON.stringify({
+              success: true,
+              table,
+              inserted: Array.isArray(inserted) ? (inserted[0] ?? inserted) : inserted,
+            });
+          } catch (err) {
+            return JSON.stringify({ error: `插入表 ${table} 失败: ${formatError(err)}` });
+          }
         },
       },
     ]);

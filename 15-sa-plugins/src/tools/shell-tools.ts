@@ -4,10 +4,26 @@ import { createServer, type Server } from "node:http";
 import { extname, join, resolve } from "node:path";
 import type { ToolDefinition } from "./registry.js";
 
+const IS_WINDOWS = process.platform === "win32";
+const utf8Strict = new TextDecoder("utf-8", { fatal: true });
+const utf8Loose = new TextDecoder("utf-8");
+const gbkDecoder = IS_WINDOWS ? new TextDecoder("gb18030") : null;
+
+function decodeShellOutput(data: Buffer | string | null | undefined): string {
+  if (!data) return "";
+  if (typeof data === "string") return data;
+  try {
+    return utf8Strict.decode(data);
+  } catch {
+    return (gbkDecoder ?? utf8Loose).decode(data);
+  }
+}
+
 export const bashTool: ToolDefinition = {
   name: "bash",
-  description:
-    "执行 shell 命令并返回输出。适合运行脚本、检查环境、执行构建等操作",
+  description: IS_WINDOWS
+    ? "执行 shell 命令并返回输出（当前为 Windows，默认使用 cmd.exe，非 bash）。优先使用内置文件/搜索工具；避免假定 ls/cat/grep/rm -rf 等 POSIX 命令；避免交互式命令（如裸 date，请用 date /t）；调用 PowerShell 的 Invoke-WebRequest 时务必加 -UseBasicParsing 或改用 curl.exe"
+    : "执行 shell 命令并返回输出。适合运行脚本、检查环境、执行构建等操作",
   parameters: {
     type: "object",
     properties: {
@@ -21,23 +37,23 @@ export const bashTool: ToolDefinition = {
   maxResultChars: 3000,
   execute: async ({ command }: { command: string }) => {
     try {
-      execSync("echo test", { stdio: "ignore" });
+      execSync("echo test", { stdio: "ignore", windowsHide: true });
     } catch {
       return `[bash 不可用] 当前 Sandbox 不支持 shell 命令。本地终端运行 pnpm start 可使用 bash 工具。`;
     }
 
     try {
       const output = execSync(command, {
-        encoding: "utf-8",
         timeout: 10000,
         maxBuffer: 1024 * 1024,
         stdio: ["pipe", "pipe", "pipe"],
+        windowsHide: true,
       });
-      return output || "(命令执行成功，无输出)";
+      return decodeShellOutput(output) || "(命令执行成功，无输出)";
     } catch (err: any) {
-      const stderr = err.stderr || "";
-      const stdout = err.stdout || "";
-      return `命令执行失败 (exit ${err.status || 1}):\n${stderr || stdout || err.message}`;
+      const stderr = decodeShellOutput(err.stderr);
+      const stdout = decodeShellOutput(err.stdout);
+      return `命令执行失败 (exit ${err.status ?? 1}):\n${stderr || stdout || err.message}`;
     }
   },
 };

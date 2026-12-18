@@ -1,5 +1,5 @@
 import type { ModelMessage } from "ai";
-import type { BudgetState } from "../agent/agent-loop.js";
+import type { BudgetState } from "../agent/loop.js";
 import type { TokenTracker } from "../context/defense.js";
 import type { ToolRegistry } from "../tools/registry.js";
 import type {
