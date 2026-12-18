@@ -40,6 +40,9 @@ import { createRagTools } from "./tools/rag-tools.js";
 import { createSkillTool } from "./tools/skill-tools.js";
 import { ToolRegistry } from "./tools/registry.js";
 import { UsageTracker } from "./usage/tracker.js";
+import { PluginManager } from "./plugins/manager.js";
+import { PluginDefinition } from "./plugins/type.js";
+import { supabasePlugin } from "./plugins/supabase-plugin.js";
 
 const budget: BudgetState = { used: 0, limit: 320000 };
 const tracker = new UsageTracker(".usage/today.jsonl");
@@ -74,6 +77,12 @@ const skillLoader = new SkillLoader(".");
 const loadedSkills = skillLoader.load();
 const activeSkills = new Set<string>();
 registry.register(createSkillTool(skillLoader, activeSkills));
+
+// --- Plugins -----------------------------------
+const pluginManager = new PluginManager(registry);
+const availablePlugins = new Map<string, PluginDefinition>([
+  ["supabase", supabasePlugin],
+]);
 
 // --- Commands ----------------------------------
 const dispatch = createDispatcher([
@@ -202,23 +211,30 @@ async function main() {
 
   console.log('Super Agent v0.15 — Plugins (type "exit" to quit)');
   console.log("快捷命令：");
-  console.log("  /skill          — 查看可用的 skills");
-  console.log("  /skill load X   — 激活一个 skill");
-  console.log("  /skill unload X — 卸载一个 skill");
-  console.log("  /skill reload   — 重新加载本地 skills");
-  console.log("  /code-review    — 直接激活并执行 code-review skill");
-  console.log("  /memory         — 查看记忆");
-  console.log("  /lint           — 扫描记忆库");
-  console.log("  /dream          — 记忆整理");
-  console.log("  /context        — context 占用矩阵");
-  console.log("  status          — 当前状态");
+  console.log("  /plugin          — 查看插件状态");
+  console.log("  /plugin load X   — 加载插件");
+  console.log("  /plugin unload X — 卸载插件");
+  console.log("  /skill           — 查看 skills");
+  console.log("  /memory          — 查看记忆");
+  console.log("  /context         — context 占用矩阵");
+  console.log("  status           — 当前状态");
   console.log("");
 
-  if (loadedSkills.length > 0) {
-    console.log(`  发现 ${loadedSkills.length} 个 skill：`);
-    for (const s of loadedSkills)
-      console.log(`    /${s.name} — ${s.description}`);
-    console.log("");
+  // if (loadedSkills.length > 0) {
+  //   console.log(`  发现 ${loadedSkills.length} 个 skill：`);
+  //   for (const s of loadedSkills)
+  //     console.log(`    /${s.name} — ${s.description}`);
+  //   console.log("");
+  // }
+
+  console.log("  加载插件...");
+  for (const [name, def] of availablePlugins) {
+    try {
+      const tools = await pluginManager.load(def);
+      console.log(` ✓ ${name} - ${tools.length}个工具`);
+    } catch {
+      console.log(` ❌ ${name} - 加载失败`);
+    }
   }
 
   ask();
