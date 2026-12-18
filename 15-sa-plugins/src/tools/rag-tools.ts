@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import type { ToolDefinition } from "./tool-registry.js";
+import type { ToolDefinition } from "./registry.js";
 import { chunkDocument } from "../rag/chunker.js";
 import { embed, type EmbeddingFn } from "../rag/embedder.js";
 // import { VectorStore } from "../rag/store.js";

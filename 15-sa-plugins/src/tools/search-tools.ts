@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import fg from "fast-glob";
-import type { ToolDefinition } from "./tool-registry.js";
+import type { ToolDefinition } from "./registry.js";
 
 export const globTool: ToolDefinition = {
   name: "glob",

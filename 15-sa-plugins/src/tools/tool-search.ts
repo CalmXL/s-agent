@@ -1,4 +1,4 @@
-import type { ToolDefinition, ToolRegistry } from "./tool-registry.js";
+import type { ToolDefinition, ToolRegistry } from "./registry.js";
 
 /**
  * 创建 tool_search 元工具，用于在运行时按名称检索延迟工具的完整定义。

@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { execSync } from "node:child_process";
 import { createServer, type Server } from "node:http";
 import { extname, join, resolve } from "node:path";
-import type { ToolDefinition } from "./tool-registry.js";
+import type { ToolDefinition } from "./registry.js";
 
 export const bashTool: ToolDefinition = {
   name: "bash",

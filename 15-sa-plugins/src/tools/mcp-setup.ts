@@ -1,5 +1,5 @@
 import { execSync } from "node:child_process";
-import type { ToolRegistry } from "./tool-registry.js";
+import type { ToolRegistry } from "./registry.js";
 import { MCPClient, MockMCPClient } from "./mcp-client.js";
 import { SDKMCPClient } from "./mcp-sdk-client.js";
 

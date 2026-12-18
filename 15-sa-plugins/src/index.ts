@@ -38,7 +38,7 @@ import { setupMCP } from "./tools/mcp-setup.js";
 import { createMemoryTool } from "./tools/memory-tools.js";
 import { createRagTools } from "./tools/rag-tools.js";
 import { createSkillTool } from "./tools/skill-tools.js";
-import { ToolRegistry } from "./tools/tool-registry.js";
+import { ToolRegistry } from "./tools/registry.js";
 import { UsageTracker } from "./usage/tracker.js";
 
 const budget: BudgetState = { used: 0, limit: 320000 };

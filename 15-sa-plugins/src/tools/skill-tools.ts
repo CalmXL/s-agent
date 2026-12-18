@@ -1,5 +1,5 @@
 import type { SkillLoader } from "../skills/loader.js";
-import type { ToolDefinition } from "./tool-registry.js";
+import type { ToolDefinition } from "./registry.js";
 
 /**
  * 创建通用 load_skill 工具，供模型按需加载 Skill 正文。

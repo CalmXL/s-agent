@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { MemoryStore } from "../memory/store.js";
-import type { ToolDefinition } from "./tool-registry.js";
+import type { ToolDefinition } from "./registry.js";
 
 export function createMemoryTool(memoryStore: MemoryStore): ToolDefinition {
   return {
