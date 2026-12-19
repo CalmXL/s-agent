@@ -1,0 +1,1973 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Permissions & Hooks 工作流程动态图解 — 17-sa-permissions</title>
+  <style>
+    :root {
+      --bg: #f4f6fb;
+      --surface: #ffffff;
+      --surface-2: #f8fafc;
+      --border: #d8e0ec;
+      --text: #0f172a;
+      --muted: #475569;
+      --subtle: #64748b;
+      --primary: #2563eb;
+      --primary-soft: #eff6ff;
+      --success: #16a34a;
+      --success-soft: #f0fdf4;
+      --warning: #d97706;
+      --warning-soft: #fffbeb;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --purple: #7c3aed;
+      --purple-soft: #f5f3ff;
+      --cyan: #0891b2;
+      --cyan-soft: #ecfeff;
+      --code-bg: #0f172a;
+      --code-text: #e2e8f0;
+      --shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+      --radius: 14px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1120;
+        --surface: #131c31;
+        --surface-2: #19243d;
+        --border: #2a3958;
+        --text: #f1f5f9;
+        --muted: #cbd5e1;
+        --subtle: #94a3b8;
+        --primary: #60a5fa;
+        --primary-soft: rgba(59, 130, 246, 0.16);
+        --success: #4ade80;
+        --success-soft: rgba(34, 197, 94, 0.14);
+        --warning: #fbbf24;
+        --warning-soft: rgba(245, 158, 11, 0.15);
+        --danger: #f87171;
+        --danger-soft: rgba(239, 68, 68, 0.16);
+        --purple: #a78bfa;
+        --purple-soft: rgba(139, 92, 246, 0.16);
+        --cyan: #22d3ee;
+        --cyan-soft: rgba(6, 182, 212, 0.15);
+        --code-bg: #070b14;
+        --code-text: #e2e8f0;
+        --shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+      }
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      font-size: 14px;
+      line-height: 1.55;
+    }
+
+    .app {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+    }
+
+    /* Header */
+    .header {
+      padding: 18px 22px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .title-wrap h1 {
+      margin: 0;
+      font-size: 20px;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent);
+    }
+
+    .badge.warn {
+      background: var(--warning-soft);
+      color: var(--warning);
+      border-color: color-mix(in srgb, var(--warning) 35%, transparent);
+    }
+
+    .badge.danger {
+      background: var(--danger-soft);
+      color: var(--danger);
+      border-color: color-mix(in srgb, var(--danger) 35%, transparent);
+    }
+
+    .badge.success {
+      background: var(--success-soft);
+      color: var(--success);
+      border-color: color-mix(in srgb, var(--success) 35%, transparent);
+    }
+
+    .badge.purple {
+      background: var(--purple-soft);
+      color: var(--purple);
+      border-color: color-mix(in srgb, var(--purple) 35%, transparent);
+    }
+
+    .subtitle {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .toggle-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 12px;
+      border-radius: 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--muted);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .toggle-pill input {
+      accent-color: var(--warning);
+      cursor: pointer;
+    }
+
+    /* Controls Bar */
+    .controls {
+      padding: 14px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .scenarios {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .scenario-btn {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      padding: 7px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-size: 12.5px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.18s ease;
+    }
+
+    .scenario-btn:hover {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+    }
+
+    .scenario-btn.active {
+      border-color: var(--primary);
+      background: var(--primary);
+      color: #fff;
+      font-weight: 600;
+    }
+
+    .scenario-btn .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      display: inline-block;
+    }
+
+    .playback-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border-top: 1px dashed var(--border);
+      padding-top: 12px;
+    }
+
+    .btn-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      padding: 7px 14px;
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .btn:hover:not(:disabled) {
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+
+    .btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .btn.primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+
+    .btn.primary:hover:not(:disabled) {
+      filter: brightness(1.08);
+      color: #fff;
+    }
+
+    .progress-wrap {
+      flex: 1;
+      min-width: 220px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .step-dots {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .step-dot {
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.18s ease;
+    }
+
+    .step-dot.done {
+      background: var(--success-soft);
+      border-color: color-mix(in srgb, var(--success) 50%, transparent);
+      color: var(--success);
+    }
+
+    .step-dot.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+      transform: scale(1.08);
+    }
+
+    .step-dot.blocked {
+      background: var(--danger);
+      border-color: var(--danger);
+      color: #fff;
+    }
+
+    .step-dot.warn {
+      background: var(--warning);
+      border-color: var(--warning);
+      color: #fff;
+    }
+
+    .kbd-hint {
+      font-size: 11.5px;
+      color: var(--subtle);
+    }
+
+    kbd {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      padding: 1px 5px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+    }
+
+    /* Main Workspace Grid */
+    .main-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.5fr) minmax(360px, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 1100px) {
+      .main-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* Flowchart panel */
+    .flow-panel {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .panel-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .svg-wrap {
+      width: 100%;
+      overflow-x: auto;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+    }
+
+    svg.diagram {
+      width: 100%;
+      min-width: 720px;
+      height: auto;
+      display: block;
+    }
+
+    /* Node states */
+    .node {
+      cursor: pointer;
+      transition: opacity 0.25s ease, filter 0.25s ease;
+    }
+
+    .node rect.body {
+      fill: var(--surface);
+      stroke: var(--border);
+      stroke-width: 1.5;
+      transition: stroke 0.25s ease, stroke-width 0.25s ease, fill 0.25s ease;
+    }
+
+    .node .node-title {
+      fill: var(--text);
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+
+    .node .node-sub {
+      fill: var(--subtle);
+      font-size: 10.5px;
+    }
+
+    .node .node-file {
+      fill: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 9.8px;
+    }
+
+    .node.dim {
+      opacity: 0.34;
+    }
+
+    .node.done {
+      opacity: 0.92;
+    }
+
+    .node.done rect.body {
+      stroke: var(--success);
+      stroke-width: 1.8;
+    }
+
+    .node.active {
+      opacity: 1;
+      filter: drop-shadow(0 0 10px color-mix(in srgb, var(--primary) 42%, transparent));
+    }
+
+    .node.active rect.body {
+      stroke: var(--primary);
+      stroke-width: 2.5;
+      fill: var(--primary-soft);
+    }
+
+    .node.blocked {
+      opacity: 1;
+      filter: drop-shadow(0 0 12px color-mix(in srgb, var(--danger) 48%, transparent));
+    }
+
+    .node.blocked rect.body {
+      stroke: var(--danger);
+      stroke-width: 2.6;
+      fill: var(--danger-soft);
+    }
+
+    .node.warn {
+      opacity: 1;
+      filter: drop-shadow(0 0 10px color-mix(in srgb, var(--warning) 44%, transparent));
+    }
+
+    .node.warn rect.body {
+      stroke: var(--warning);
+      stroke-width: 2.4;
+      fill: var(--warning-soft);
+    }
+
+    .node.skipped rect.body {
+      stroke-dasharray: 5 4;
+      stroke: var(--subtle);
+    }
+
+    .pulse-ring {
+      fill: none;
+      stroke: var(--primary);
+      stroke-width: 2;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .node.active .pulse-ring {
+      animation: ringPulse 1.6s ease-out infinite;
+      transform-box: fill-box;
+      transform-origin: center;
+    }
+
+    .node.blocked .pulse-ring {
+      stroke: var(--danger);
+      animation: ringPulse 1.4s ease-out infinite;
+      transform-box: fill-box;
+      transform-origin: center;
+    }
+
+    @keyframes ringPulse {
+      0% { opacity: 0.72; transform: scale(1); }
+      100% { opacity: 0; transform: scale(1.07); }
+    }
+
+    /* Edges */
+    .edge {
+      fill: none;
+      stroke: var(--subtle);
+      stroke-width: 1.8;
+      opacity: 0.28;
+      transition: opacity 0.25s ease, stroke 0.25s ease, stroke-width 0.25s ease;
+    }
+
+    .edge.done {
+      stroke: var(--success);
+      opacity: 0.7;
+      stroke-width: 2.2;
+    }
+
+    .edge.active {
+      stroke: var(--primary);
+      opacity: 1;
+      stroke-width: 2.8;
+      stroke-dasharray: 8 6;
+      animation: dashFlow 0.75s linear infinite;
+    }
+
+    .edge.blocked {
+      stroke: var(--danger);
+      opacity: 1;
+      stroke-width: 2.8;
+      stroke-dasharray: 8 6;
+      animation: dashFlow 0.75s linear infinite;
+    }
+
+    @keyframes dashFlow {
+      from { stroke-dashoffset: 28; }
+      to { stroke-dashoffset: 0; }
+    }
+
+    .edge-label {
+      fill: var(--subtle);
+      font-size: 10px;
+      font-weight: 600;
+    }
+
+    .lane-label {
+      fill: var(--subtle);
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+
+    .lane-box {
+      fill: none;
+      stroke: var(--border);
+      stroke-width: 1.2;
+      stroke-dasharray: 6 5;
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 4px;
+      border: 2px solid var(--border);
+    }
+
+    /* Inspector panel */
+    .inspector {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .inspector-card {
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .step-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .step-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .step-desc {
+      margin: 0;
+      color: var(--muted);
+      font-size: 13.5px;
+    }
+
+    .callout {
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 12.5px;
+      border-left: 3.5px solid var(--warning);
+      background: var(--warning-soft);
+      color: var(--text);
+    }
+
+    .callout.danger {
+      border-left-color: var(--danger);
+      background: var(--danger-soft);
+    }
+
+    .callout.info {
+      border-left-color: var(--primary);
+      background: var(--primary-soft);
+    }
+
+    .code-box {
+      background: var(--code-bg);
+      color: var(--code-text);
+      border-radius: 10px;
+      padding: 11px 13px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.5;
+      overflow-x: auto;
+      white-space: pre;
+      margin: 0;
+    }
+
+    .file-ref {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px;
+      color: var(--primary);
+      background: var(--primary-soft);
+      padding: 2px 7px;
+      border-radius: 6px;
+      display: inline-block;
+    }
+
+    .state-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .state-item {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 8px 10px;
+    }
+
+    .state-key {
+      font-size: 11px;
+      color: var(--subtle);
+    }
+
+    .state-val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      font-weight: 600;
+      margin-top: 2px;
+      word-break: break-word;
+    }
+
+    .console {
+      background: var(--code-bg);
+      color: #cbd5e1;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.8px;
+      min-height: 82px;
+      max-height: 170px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .log-line.warn { color: #fbbf24; }
+    .log-line.danger { color: #f87171; }
+    .log-line.success { color: #4ade80; }
+    .log-line.info { color: #93c5fd; }
+
+    /* Bottom Matrix & Notes */
+    .bottom-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+      gap: 16px;
+    }
+
+    @media (max-width: 1000px) {
+      .bottom-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .matrix-card {
+      padding: 16px 18px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+      font-size: 12.5px;
+    }
+
+    th, td {
+      border-bottom: 1px solid var(--border);
+      padding: 7px 10px;
+      text-align: left;
+    }
+
+    th {
+      color: var(--subtle);
+      font-size: 11.5px;
+      font-weight: 700;
+      background: var(--surface-2);
+    }
+
+    td.center, th.center { text-align: center; }
+
+    .allow-pill {
+      display: inline-block;
+      padding: 1px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--success-soft);
+      color: var(--success);
+    }
+
+    .deny-pill {
+      display: inline-block;
+      padding: 1px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--danger-soft);
+      color: var(--danger);
+    }
+
+    .bug-list {
+      margin: 10px 0 0;
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 12.8px;
+      color: var(--muted);
+    }
+
+    .bug-list strong {
+      color: var(--text);
+    }
+
+    .inline-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.8px;
+      padding: 1px 5px;
+      border-radius: 5px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- Header -->
+    <header class="card header">
+      <div class="title-wrap">
+        <h1>
+          <span>17-sa-permissions 权限与 Hooks 执行流程</span>
+          <span class="badge">交互式单步运行</span>
+        </h1>
+        <p class="subtitle">
+          完整还原 <span class="inline-code">roles.ts</span> · <span class="inline-code">bash-classifier.ts</span> · <span class="inline-code">hook.ts</span> · <span class="inline-code">registry.ts</span> 的真实调用链
+        </p>
+      </div>
+      <div class="header-actions">
+        <label class="toggle-pill" title="切换查看当前源码真实存在的 input?.commands 拼写 Bug 与修复后的预期行为">
+          <input type="checkbox" id="simulateActualBug" />
+          <span>按当前源码 Bug 运行（<span class="inline-code">input?.commands</span>）</span>
+        </label>
+      </div>
+    </header>
+
+    <!-- Controls -->
+    <section class="card controls">
+      <div class="scenarios" id="scenariosBar"></div>
+      <div class="playback-row">
+        <div class="btn-group">
+          <button class="btn" id="btnPrev">← 上一步</button>
+          <button class="btn primary" id="btnNext">下一步 →</button>
+          <button class="btn" id="btnPlay">▶ 自动播放</button>
+          <button class="btn" id="btnReset">↺ 重置</button>
+        </div>
+        <div class="progress-wrap">
+          <div class="step-dots" id="stepDots"></div>
+        </div>
+        <div class="kbd-hint">
+          快捷键：<kbd>←</kbd> <kbd>→</kbd> 步进 · <kbd>Space</kbd> 播放 · <kbd>R</kbd> 重置
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Grid -->
+    <div class="main-grid">
+      <!-- Flowchart -->
+      <section class="card flow-panel">
+        <div class="panel-title">
+          <span>完整工作流程图（点击任意节点可跳到对应步骤）</span>
+          <span class="badge purple" id="scenarioBadge">场景</span>
+        </div>
+
+        <div class="svg-wrap">
+          <svg class="diagram" viewBox="0 0 860 540" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--subtle)" />
+              </marker>
+              <marker id="arrow-active" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--primary)" />
+              </marker>
+              <marker id="arrow-done" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--success)" />
+              </marker>
+              <marker id="arrow-danger" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--danger)" />
+              </marker>
+            </defs>
+
+            <!-- Swimlanes -->
+            <rect class="lane-box" x="14" y="14" width="832" height="108" rx="12" />
+            <text class="lane-label" x="28" y="34">阶段一：启动装配与工具暴露过滤（ToolRegistry.getActiveTools）</text>
+
+            <rect class="lane-box" x="14" y="138" width="832" height="232" rx="12" />
+            <text class="lane-label" x="28" y="158">阶段二：执行前安全检查（registry.toAISDKFormat → execute）</text>
+
+            <rect class="lane-box" x="14" y="386" width="832" height="140" rx="12" />
+            <text class="lane-label" x="28" y="406">阶段三：锁内执行、结果截断与 Post-Hook（HookPipeline.runPost）</text>
+
+            <!-- Edges -->
+            <path id="e-init-filter" class="edge" d="M 206 72 L 260 72" marker-end="url(#arrow)" />
+            <path id="e-filter-llm" class="edge" d="M 468 72 L 522 72" marker-end="url(#arrow)" />
+            <path id="e-filter-deny" class="edge" d="M 364 102 L 364 128 L 760 128 L 760 176" marker-end="url(#arrow)" />
+
+            <path id="e-llm-bash" class="edge" d="M 622 102 L 622 130 L 146 130 L 146 178" marker-end="url(#arrow)" />
+            <path id="e-bash-pre" class="edge" d="M 248 214 L 306 214" marker-end="url(#arrow)" />
+            <path id="e-bash-block" class="edge" d="M 146 250 L 146 294" marker-end="url(#arrow)" />
+            <path id="e-pre-lock" class="edge" d="M 426 250 L 426 300 L 146 300 L 146 422" marker-end="url(#arrow)" />
+            <path id="e-pre-block" class="edge" d="M 546 214 L 624 214" marker-end="url(#arrow)" />
+            <path id="e-pre-exec-direct" class="edge" d="M 426 250 L 426 354 L 146 354 L 146 422" opacity="0" />
+
+            <path id="e-lock-exec" class="edge" d="M 232 462 L 280 462" marker-end="url(#arrow)" />
+            <path id="e-exec-post" class="edge" d="M 466 462 L 516 462" marker-end="url(#arrow)" />
+            <path id="e-post-ret" class="edge" d="M 686 462 L 722 462" marker-end="url(#arrow)" />
+
+            <!-- Edge Labels -->
+            <text class="edge-label" x="212" y="64">装配</text>
+            <text class="edge-label" x="476" y="64">可见工具</text>
+            <text class="edge-label" x="256" y="206">放行/警告</text>
+            <text class="edge-label" x="154" y="276">dangerous</text>
+            <text class="edge-label" x="556" y="206">block</text>
+            <text class="edge-label" x="242" y="454">拿锁</text>
+            <text class="edge-label" x="472" y="454">截断后</text>
+
+            <!-- Lane 1 Nodes -->
+            <g class="node" id="n-init" data-node="init" transform="translate(26, 44)">
+              <rect class="pulse-ring" x="-2" y="-2" width="184" height="60" rx="12" />
+              <rect class="body" width="180" height="56" rx="10" />
+              <text class="node-title" x="12" y="22">1. 初始化 Registry &amp; Hooks</text>
+              <text class="node-sub" x="12" y="37">注册 audit-log / bash-timestamp</text>
+              <text class="node-file" x="12" y="49">src/index.ts:91-114</text>
+            </g>
+
+            <g class="node" id="n-filter" data-node="filter" transform="translate(260, 44)">
+              <rect class="pulse-ring" x="-2" y="-2" width="212" height="60" rx="12" />
+              <rect class="body" width="208" height="56" rx="10" />
+              <text class="node-title" x="12" y="22">2. 角色过滤 getActiveTools()</text>
+              <text class="node-sub" x="12" y="37">profile → defer → canUseTool</text>
+              <text class="node-file" x="12" y="49">roles.ts:32 · registry.ts:255</text>
+            </g>
+
+            <g class="node" id="n-llm" data-node="llm" transform="translate(522, 44)">
+              <rect class="pulse-ring" x="-2" y="-2" width="204" height="60" rx="12" />
+              <rect class="body" width="200" height="56" rx="10" />
+              <text class="node-title" x="12" y="22">3. LLM 发起 tool-call</text>
+              <text class="node-sub" x="12" y="37">streamText({ tools: toAISDKFormat })</text>
+              <text class="node-file" x="12" y="49">src/agent/loop.ts:76-86</text>
+            </g>
+
+            <!-- Lane 2 Nodes -->
+            <g class="node" id="n-bash" data-node="bash" transform="translate(44, 178)">
+              <rect class="pulse-ring" x="-2" y="-2" width="208" height="76" rx="12" />
+              <rect class="body" width="204" height="72" rx="10" />
+              <text class="node-title" x="12" y="24">4. Bash 风险分类器</text>
+              <text class="node-sub" x="12" y="41">classifyBashCommand(command)</text>
+              <text class="node-sub" x="12" y="55">dangerous / moderate / safe</text>
+              <text class="node-file" x="12" y="66">registry.ts:115 · classifier.ts:39</text>
+            </g>
+
+            <g class="node" id="n-bash-block" data-node="bash-block" transform="translate(44, 294)">
+              <rect class="pulse-ring" x="-2" y="-2" width="208" height="58" rx="12" />
+              <rect class="body" width="204" height="54" rx="10" />
+              <text class="node-title" x="12" y="22">✕ 拒绝执行并返回文本</text>
+              <text class="node-sub" x="12" y="38">[拒绝执行] 检测到危险操作</text>
+              <text class="node-file" x="12" y="48">registry.ts:118</text>
+            </g>
+
+            <g class="node" id="n-pre" data-node="pre" transform="translate(306, 178)">
+              <rect class="pulse-ring" x="-2" y="-2" width="244" height="76" rx="12" />
+              <rect class="body" width="240" height="72" rx="10" />
+              <text class="node-title" x="12" y="24">5. Pre-Tool Hook 管线</text>
+              <text class="node-sub" x="12" y="41">hookPipeline.runPre(toolName, input)</text>
+              <text class="node-sub" x="12" y="55">allow / modify / block · try-catch 兜底</text>
+              <text class="node-file" x="12" y="66">registry.ts:127 · hook.ts:32</text>
+            </g>
+
+            <g class="node" id="n-pre-block" data-node="pre-block" transform="translate(624, 178)">
+              <rect class="pulse-ring" x="-2" y="-2" width="210" height="76" rx="12" />
+              <rect class="body" width="206" height="72" rx="10" />
+              <text class="node-title" x="12" y="24">✕ Hook 拦截 / 角色禁用</text>
+              <text class="node-sub" x="12" y="41">[Hook 拦截] 或 工具未暴露给 LLM</text>
+              <text class="node-sub" x="12" y="55">跳过锁与真实执行</text>
+              <text class="node-file" x="12" y="66">registry.ts:129 / 265</text>
+            </g>
+
+            <!-- Lane 3 Nodes -->
+            <g class="node" id="n-lock" data-node="lock" transform="translate(44, 424)">
+              <rect class="pulse-ring" x="-2" y="-2" width="192" height="78" rx="12" />
+              <rect class="body" width="188" height="74" rx="10" />
+              <text class="node-title" x="12" y="24">6. 获取读写锁</text>
+              <text class="node-sub" x="12" y="41">isConcurrencySafe ? 共享 : 独占</text>
+              <text class="node-sub" x="12" y="56">防止写操作并发冲突</text>
+              <text class="node-file" x="12" y="68">registry.ts:136-140</text>
+            </g>
+
+            <g class="node" id="n-exec" data-node="exec" transform="translate(280, 424)">
+              <rect class="pulse-ring" x="-2" y="-2" width="190" height="78" rx="12" />
+              <rect class="body" width="186" height="74" rx="10" />
+              <text class="node-title" x="12" y="24">7. 执行工具 + 截断</text>
+              <text class="node-sub" x="12" y="41">executeFn(input)</text>
+              <text class="node-sub" x="12" y="56">truncateResult (60/40)</text>
+              <text class="node-file" x="12" y="68">registry.ts:142-146</text>
+            </g>
+
+            <g class="node" id="n-post" data-node="post" transform="translate(516, 424)">
+              <rect class="pulse-ring" x="-2" y="-2" width="174" height="78" rx="12" />
+              <rect class="body" width="170" height="74" rx="10" />
+              <text class="node-title" x="12" y="24">8. Post-Tool Hook</text>
+              <text class="node-sub" x="12" y="41">hookPipeline.runPost()</text>
+              <text class="node-sub" x="12" y="56">bash-timestamp 修改输出</text>
+              <text class="node-file" x="12" y="68">registry.ts:150 · hook.ts:57</text>
+            </g>
+
+            <g class="node" id="n-ret" data-node="ret" transform="translate(722, 424)">
+              <rect class="pulse-ring" x="-2" y="-2" width="112" height="78" rx="12" />
+              <rect class="body" width="108" height="74" rx="10" />
+              <text class="node-title" x="10" y="24">9. 释放锁</text>
+              <text class="node-sub" x="10" y="41">finally 释放</text>
+              <text class="node-sub" x="10" y="56">返回给 LLM</text>
+              <text class="node-file" x="10" y="68">registry.ts:157</text>
+            </g>
+          </svg>
+        </div>
+
+        <div class="legend">
+          <div class="legend-item"><span class="swatch" style="border-color: var(--primary); background: var(--primary-soft);"></span>当前执行步骤</div>
+          <div class="legend-item"><span class="swatch" style="border-color: var(--success); background: var(--success-soft);"></span>已通过</div>
+          <div class="legend-item"><span class="swatch" style="border-color: var(--warning); background: var(--warning-soft);"></span>告警但放行</div>
+          <div class="legend-item"><span class="swatch" style="border-color: var(--danger); background: var(--danger-soft);"></span>拦截终止</div>
+          <div class="legend-item"><span class="swatch" style="border-style: dashed; border-color: var(--subtle);"></span>跳过未走</div>
+        </div>
+      </section>
+
+      <!-- Inspector -->
+      <aside class="inspector">
+        <div class="card inspector-card">
+          <div class="step-header">
+            <div>
+              <span class="file-ref" id="stepFileRef">src/index.ts</span>
+              <h2 class="step-title" id="stepTitle" style="margin-top: 6px;">步骤标题</h2>
+            </div>
+            <span class="badge" id="stepCounter">1 / 8</span>
+          </div>
+          <p class="step-desc" id="stepDesc"></p>
+          <div id="stepCallout"></div>
+          <pre class="code-box" id="stepCode"></pre>
+        </div>
+
+        <div class="card inspector-card">
+          <div class="panel-title">
+            <span>运行时状态快照</span>
+            <span class="badge" id="lockBadge">锁：空闲</span>
+          </div>
+          <div class="state-grid" id="stateGrid"></div>
+        </div>
+
+        <div class="card inspector-card">
+          <div class="panel-title">
+            <span>模拟控制台输出</span>
+            <span style="font-size: 11px; color: var(--subtle); font-weight: 500;">按步骤累积</span>
+          </div>
+          <div class="console" id="consoleLog"></div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Bottom: Permission Matrix + Real Code Callouts -->
+    <div class="bottom-grid">
+      <section class="card matrix-card">
+        <div class="panel-title">
+          <span>角色权限矩阵（<span class="inline-code">src/security/roles.ts</span>）</span>
+          <span class="badge" id="activeRoleBadge">当前场景角色: owner</span>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>工具名称</th>
+              <th class="center">owner</th>
+              <th class="center">collaborator</th>
+              <th class="center">guest</th>
+              <th class="center">并发锁</th>
+            </tr>
+          </thead>
+          <tbody id="roleMatrixBody"></tbody>
+        </table>
+      </section>
+
+      <section class="card matrix-card">
+        <div class="panel-title">
+          <span>源码走读发现的 3 个关键细节</span>
+          <span class="badge warn">真实代码提示</span>
+        </div>
+        <ol class="bug-list">
+          <li>
+            <strong><span class="inline-code">registry.ts:115</span> 参数名拼写 Bug：</strong>
+            判断写的是 <span class="inline-code">input?.commands</span>（复数），而 <span class="inline-code">bashTool</span> 的参数定义是 <span class="inline-code">command</span>（单数），所以目前真实运行时风险分类器不会被触发。勾选顶部开关可亲眼对比两种路径！
+          </li>
+          <li>
+            <strong><span class="inline-code">hook.ts:54</span> Pre-Hook 修改未回传：</strong>
+            <span class="inline-code">runPre</span> 循环里更新了 <span class="inline-code">currentInput</span>，但末尾固定 <span class="inline-code">return { action: "allow" }</span>，没有带回 <span class="inline-code">modifiedInput: currentInput</span>。
+          </li>
+          <li>
+            <strong><span class="inline-code">registry.ts:151</span> 多余的 <span class="inline-code">await</span>：</strong>
+            第 150 行已经 <span class="inline-code">await hookPipeline.runPost(...)</span>，第 151 行又写了 <span class="inline-code">(await postResult).modifiedOutput</span>（虽然 JS 里无害，但属于冗余）。
+          </li>
+        </ol>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    const TOOLS_META = [
+      { name: "bash", lock: "独占" },
+      { name: "write_file", lock: "独占" },
+      { name: "edit_file", lock: "独占" },
+      { name: "read_file", lock: "共享" },
+      { name: "list_directory", lock: "共享" },
+      { name: "glob", lock: "共享" },
+      { name: "grep", lock: "共享" },
+      { name: "get_weather", lock: "共享" },
+      { name: "calculator", lock: "共享" },
+      { name: "rag_search", lock: "共享" },
+      { name: "mcp__supabase__list_tables", lock: "共享 (defer)" },
+    ];
+
+    const TOOL_ACCESS = {
+      owner: { allow: "*", deny: [] },
+      collaborator: { allow: "*", deny: ["bash"] },
+      guest: {
+        allow: [
+          "get_weather",
+          "calculator",
+          "read_file",
+          "list_directory",
+          "glob",
+          "grep",
+          "rag_search",
+        ],
+        deny: [],
+      },
+    };
+
+    function canUseTool(role, toolName) {
+      const access = TOOL_ACCESS[role];
+      if (access.deny.includes(toolName)) return false;
+      if (access.allow === "*") return true;
+      return access.allow.includes(toolName);
+    }
+
+    const SCENARIOS = [
+      {
+        id: "owner-bash-safe",
+        label: "owner + bash（正常命令）",
+        dot: "#16a34a",
+        role: "owner",
+        toolName: "bash",
+        input: '{ command: "echo Hello && date" }',
+        buildSteps() {
+          return [
+            {
+              node: "init",
+              status: "active",
+              edgeFrom: null,
+              file: "src/index.ts:91-114",
+              title: "启动时创建 Registry 与 HookPipeline",
+              desc: "初始化 ToolRegistry（默认角色 owner）和 HookPipeline，注册 audit-log（Pre）与 bash-timestamp（Post），最后通过 setHookPipeline 绑定到 Registry。",
+              callout: { type: "info", text: "此时还可以用命令行 /hooks 查看已注册的 1 个 Pre Hook 和 1 个 Post Hook。" },
+              code: `const hookPipeline = new HookPipeline();
+hookPipeline.registerPre('audit-log', ...);
+hookPipeline.registerPost('bash-timestamp', ...);
+registry.setHookPipeline(hookPipeline);`,
+              state: { role: "owner", tool: "-", lock: "空闲", risk: "-", output: "-" },
+              logs: [
+                { cls: "info", text: "当前角色: owner，可用工具: 全部非 defer 工具" },
+                { cls: "info", text: "Hook: 1 个 pre + 1 个 post" },
+              ],
+            },
+            {
+              node: "filter",
+              status: "active",
+              edge: "e-init-filter",
+              file: "src/tools/registry.ts:255-271",
+              title: "按角色过滤可用工具",
+              desc: "getActiveTools() 依次检查：profile → shouldDefer → canUseTool(role, tool.name)。owner 的规则是 allow: '*', deny: []，因此 bash 通过过滤。",
+              code: `if (!canUseTool(this.currentRole, tool.name)) {
+  return false; // owner 允许全部，bash 保留
+}`,
+              state: { role: "owner", tool: "bash", lock: "空闲", risk: "待检查", output: "-" },
+              logs: [{ cls: "success", text: "[roles] canUseTool('owner', 'bash') => true" }],
+            },
+            {
+              node: "llm",
+              status: "active",
+              edge: "e-filter-llm",
+              file: "src/agent/loop.ts:76-86",
+              title: "LLM 选中并调用 bash 工具",
+              desc: "toAISDKFormat() 把每个可见工具的 execute 包装成带安全检查、Hooks 和读写锁的函数，交给 Vercel AI SDK 的 streamText。",
+              code: `const tools = register.toAISDKFormat();
+const result = await streamText({ model, instructions, tools, messages });`,
+              state: { role: "owner", tool: "bash", lock: "空闲", risk: "待检查", output: "-" },
+              logs: [{ cls: "info", text: "[LLM] tool-call: bash({ command: \"echo Hello && date\" })" }],
+            },
+            {
+              node: "bash",
+              status: "active",
+              edge: "e-llm-bash",
+              file: "src/tools/registry.ts:115 · bash-classifier.ts:39",
+              title: "Bash 风险分类：safe",
+              desc: "classifyBashCommand() 先匹配 12 条 DANGEROUS_PATTERNS，再匹配 10 条 MODERATE_PATTERNS，均未命中，判定为 safe，继续往下走。",
+              code: `const risk = classifyBashCommand(input.command);
+// level: "safe" -> 正常放行`,
+              state: { role: "owner", tool: "bash", lock: "空闲", risk: "safe", output: "-" },
+              logs: [{ cls: "success", text: "[classifier] echo Hello && date => safe" }],
+            },
+            {
+              node: "pre",
+              status: "active",
+              edge: "e-bash-pre",
+              file: "src/security/hook.ts:32-55",
+              title: "执行 Pre-Tool Hook 管线",
+              desc: "依次执行 preHooks。当前注册的 audit-log 只关心 write_file / edit_file，对 bash 直接返回 { action: 'allow' }。",
+              code: `const preResult = await hookPipeline.runPre('bash', input);
+// audit-log 忽略 bash -> { action: 'allow' }`,
+              state: { role: "owner", tool: "bash", lock: "空闲", risk: "safe", output: "-" },
+              logs: [{ cls: "info", text: "[hook:audit-log] 跳过非写入工具 bash => allow" }],
+            },
+            {
+              node: "lock",
+              status: "active",
+              edge: "e-pre-lock",
+              file: "src/tools/registry.ts:136-140",
+              title: "获取独占锁（exclusiveLock）",
+              desc: "bashTool 的 isConcurrencySafe 为 false，必须调用 acquireExclusive() 等待所有共享锁与独占锁释放后独占执行。",
+              code: `if (isSafe) await registry.acquireConcurrent();
+else await registry.acquireExclusive();`,
+              state: { role: "owner", tool: "bash", lock: "独占持有", risk: "safe", output: "-" },
+              logs: [{ cls: "info", text: "[lock] acquired exclusiveLock for bash" }],
+            },
+            {
+              node: "exec",
+              status: "active",
+              edge: "e-lock-exec",
+              file: "src/tools/registry.ts:142-146",
+              title: "执行命令并做 Head/Tail 截断",
+              desc: "调用真实的 bashTool.execute(input)，若返回超过 maxResultChars(3000) 则按前 60% / 后 40% 截断。",
+              code: `const raw = await executeFn(input);
+let output = truncateResult(text, maxChars);`,
+              state: { role: "owner", tool: "bash", lock: "独占持有", risk: "safe", output: "Hello\\nSat Dec 19..." },
+              logs: [{ cls: "success", text: "[bash] stdout: Hello" }],
+            },
+            {
+              node: "post",
+              status: "active",
+              edge: "e-exec-post",
+              file: "src/index.ts:103-112 · hook.ts:57-78",
+              title: "Post-Tool Hook：bash-timestamp 改写输出",
+              desc: "runPost 执行 bash-timestamp，返回 { action: 'modify', modifiedOutput }，在输出顶部拼上当前 ISO 时间戳！",
+              code: `return {
+  action: 'modify',
+  modifiedOutput: \`[\${timestamp}]\\n\${output}\`,
+};`,
+              state: { role: "owner", tool: "bash", lock: "独占持有", risk: "safe", output: "[2026-12-19T13:39:24Z]\\nHello" },
+              logs: [{ cls: "info", text: "[hook:bash-timestamp] 修改了 bash 的输出" }],
+            },
+            {
+              node: "ret",
+              status: "active",
+              edge: "e-post-ret",
+              file: "src/tools/registry.ts:156-163",
+              title: "finally 释放锁并返回给 LLM",
+              desc: "无论工具执行是否抛错，finally 都会 releaseExclusive() 并唤醒 waitQueue，最终带时间戳的输出返回给 LLM 继续推理。",
+              code: `return output;
+} finally {
+  registry.releaseExclusive();
+}`,
+              state: { role: "owner", tool: "bash", lock: "已释放", risk: "safe", output: "[时间戳]\\nHello" },
+              logs: [{ cls: "success", text: "[lock] released exclusiveLock -> result returned to LLM" }],
+            },
+          ];
+        },
+      },
+      {
+        id: "owner-bash-danger",
+        label: "owner + bash（rm -rf 危险命令）",
+        dot: "#dc2626",
+        role: "owner",
+        toolName: "bash",
+        input: '{ command: "rm -rf /tmp/demo" }',
+        buildSteps(actualBug) {
+          const base = [
+            {
+              node: "init",
+              status: "active",
+              file: "src/index.ts:91-114",
+              title: "初始化完成（owner 拥有 bash）",
+              desc: "默认角色为 owner，已绑定 HookPipeline。",
+              code: `registry.setHookPipeline(hookPipeline);`,
+              state: { role: "owner", tool: "-", lock: "空闲", risk: "-", output: "-" },
+              logs: [{ cls: "info", text: "当前角色: owner" }],
+            },
+            {
+              node: "filter",
+              status: "active",
+              edge: "e-init-filter",
+              file: "src/security/roles.ts:32-37",
+              title: "角色允许 bash",
+              desc: "owner 能看到 bash，工具定义正常交给模型。",
+              code: `canUseTool('owner', 'bash') // true`,
+              state: { role: "owner", tool: "bash", lock: "空闲", risk: "待检查", output: "-" },
+              logs: [{ cls: "success", text: "[roles] bash 对 owner 可见" }],
+            },
+            {
+              node: "llm",
+              status: "active",
+              edge: "e-filter-llm",
+              file: "src/agent/loop.ts:76-86",
+              title: "LLM 尝试执行 rm -rf /tmp/demo",
+              desc: "模型发起了高危命令调用，进入 Registry 的 execute 包装层。",
+              code: `tool-call: bash({ command: "rm -rf /tmp/demo" })`,
+              state: { role: "owner", tool: "bash", lock: "空闲", risk: "待检查", output: "-" },
+              logs: [{ cls: "warn", text: "[LLM] tool-call: bash({ command: \"rm -rf /tmp/demo\" })" }],
+            },
+          ];
+
+          if (!actualBug) {
+            return [
+              ...base,
+              {
+                node: "bash",
+                status: "blocked",
+                edge: "e-llm-bash",
+                file: "src/security/bash-classifier.ts:9-12",
+                title: "分类器命中 DANGEROUS_PATTERNS",
+                desc: "修复后的 input?.command 正常进入 classifyBashCommand，正则命中「强制删除文件」，返回 level: 'dangerous'。",
+                callout: { type: "danger", text: "当前为【预期修复行为】。想看源码实际 bug，请勾选顶部「按当前源码 Bug 运行」。" },
+                code: `{ pattern: /\\brm\\s+(-[a-zA-Z]*f[a-zA-Z]*\\s+|.*-rf\\b|.*--force)/, reason: "强制删除文件" }`,
+                state: { role: "owner", tool: "bash", lock: "空闲", risk: "dangerous", output: "-" },
+                logs: [{ cls: "danger", text: "[classifier] dangerous: 强制删除文件" }],
+              },
+              {
+                node: "bash-block",
+                status: "blocked",
+                edge: "e-bash-block",
+                file: "src/tools/registry.ts:117-119",
+                title: "直接拒绝执行，短路返回",
+                desc: "直接 return 错误提示字符串给模型，不会触发 Pre-Hook、不会拿锁、更不会执行 shell 命令。",
+                code: `if (risk.level === 'dangerous') {
+  return \`[拒绝执行] 检测到危险操作: \${risk.reason}\\n命令: \${input.command}\`;
+}`,
+                state: { role: "owner", tool: "bash", lock: "未申请", risk: "dangerous", output: "[拒绝执行] 强制删除文件" },
+                logs: [{ cls: "danger", text: "[拒绝执行] 检测到危险操作: 强制删除文件" }],
+              },
+            ];
+          }
+
+          return [
+            ...base,
+            {
+              node: "bash",
+              status: "warn",
+              edge: "e-llm-bash",
+              file: "src/tools/registry.ts:115",
+              title: "⚠ 源码 Bug：input?.commands 为 undefined",
+              desc: "第 115 行写成了复数 input?.commands，实际参数叫 command，所以整个 if 分支被跳过，classifyBashCommand 根本没被调用！",
+              callout: { type: "danger", text: "真实源码 Bug！这里应该改成 if (toolName === 'bash' && input?.command)。" },
+              code: `// src/tools/registry.ts:115 (当前源码)
+if (toolName === 'bash' && input?.commands) { // undefined!
+  const risk = classifyBashCommand(input.command);
+}`,
+              state: { role: "owner", tool: "bash", lock: "空闲", risk: "被跳过!", output: "-" },
+              logs: [{ cls: "warn", text: "[BUG] input?.commands is undefined -> classifier SKIPPED!" }],
+            },
+            {
+              node: "pre",
+              status: "active",
+              edge: "e-bash-pre",
+              file: "src/security/hook.ts:32-55",
+              title: "audit-log 不拦截 bash，继续放行",
+              desc: "因为唯一注册的 Pre-Hook 只打印 write_file / edit_file，rm -rf 继续流向锁和执行层。",
+              code: `return { action: 'allow' }`,
+              state: { role: "owner", tool: "bash", lock: "空闲", risk: "被跳过!", output: "-" },
+              logs: [{ cls: "warn", text: "[hook:audit-log] allow" }],
+            },
+            {
+              node: "lock",
+              status: "warn",
+              edge: "e-pre-lock",
+              file: "src/tools/registry.ts:139",
+              title: "拿到独占锁，危险命令进入执行！",
+              desc: "由于 Bug 导致分类器失效，独占锁照常获取，rm -rf 会被真的执行（仅作流程演示）。",
+              code: `await registry.acquireExclusive();`,
+              state: { role: "owner", tool: "bash", lock: "独占持有", risk: "被跳过!", output: "-" },
+              logs: [{ cls: "danger", text: "[警告] 危险命令穿透至 executeFn！" }],
+            },
+            {
+              node: "exec",
+              status: "blocked",
+              edge: "e-lock-exec",
+              file: "src/tools/shell-tools.ts:46",
+              title: "execSync('rm -rf /tmp/demo') 被触发",
+              desc: "这就是为什么修掉 input?.commands 拼写 Bug 至关重要。",
+              code: `const output = execSync(command, { timeout: 10000 });`,
+              state: { role: "owner", tool: "bash", lock: "独占持有", risk: "穿透!", output: "已执行(风险)" },
+              logs: [{ cls: "danger", text: "[bash] execSync executed dangerous command!" }],
+            },
+          ];
+        },
+      },
+      {
+        id: "owner-bash-moderate",
+        label: "owner + bash（git push 警告）",
+        dot: "#d97706",
+        role: "owner",
+        toolName: "bash",
+        input: '{ command: "git push origin main" }',
+        buildSteps() {
+          return [
+            {
+              node: "init",
+              status: "active",
+              file: "src/index.ts:91-114",
+              title: "初始化完成",
+              desc: "Registry 与 HookPipeline 就绪，当前角色 owner。",
+              code: `registry.setHookPipeline(hookPipeline);`,
+              state: { role: "owner", tool: "-", lock: "空闲", risk: "-", output: "-" },
+              logs: [{ cls: "info", text: "当前角色: owner" }],
+            },
+            {
+              node: "filter",
+              status: "active",
+              edge: "e-init-filter",
+              file: "src/security/roles.ts:32",
+              title: "owner 允许 bash",
+              desc: "bash 在活跃工具列表中。",
+              code: `canUseTool('owner', 'bash') // true`,
+              state: { role: "owner", tool: "bash", lock: "空闲", risk: "待检查", output: "-" },
+              logs: [{ cls: "success", text: "[roles] bash allowed" }],
+            },
+            {
+              node: "llm",
+              status: "active",
+              edge: "e-filter-llm",
+              file: "src/agent/loop.ts:81",
+              title: "LLM 调用 bash: git push",
+              desc: "模型发起 git push origin main。",
+              code: `tool-call: bash({ command: "git push origin main" })`,
+              state: { role: "owner", tool: "bash", lock: "空闲", risk: "待检查", output: "-" },
+              logs: [{ cls: "info", text: "[LLM] bash({ command: \"git push origin main\" })" }],
+            },
+            {
+              node: "bash",
+              status: "warn",
+              edge: "e-llm-bash",
+              file: "src/tools/registry.ts:120-122 · classifier.ts:33",
+              title: "风险级别 moderate：打印警告后放行",
+              desc: "命中 MODERATE_PATTERNS 中的 /\\bgit\\s+push\\b/，不会拦截，而是 console.log 警告并继续后续流程。",
+              code: `if (risk.level === 'moderate') {
+  console.log(\`  [安全] ⚠ \${risk.reason}: \${input.command}\`);
+}`,
+              state: { role: "owner", tool: "bash", lock: "空闲", risk: "moderate", output: "-" },
+              logs: [{ cls: "warn", text: "[安全] ⚠ Git 推送: git push origin main" }],
+            },
+            {
+              node: "pre",
+              status: "active",
+              edge: "e-bash-pre",
+              file: "src/security/hook.ts:32",
+              title: "Pre-Hook 放行",
+              desc: "audit-log 对 bash 返回 allow。",
+              code: `return { action: 'allow' }`,
+              state: { role: "owner", tool: "bash", lock: "空闲", risk: "moderate", output: "-" },
+              logs: [{ cls: "info", text: "[hook:audit-log] allow" }],
+            },
+            {
+              node: "lock",
+              status: "active",
+              edge: "e-pre-lock",
+              file: "src/tools/registry.ts:139",
+              title: "获取独占锁",
+              desc: "bash 为非并发安全工具，申请独占锁。",
+              code: `await registry.acquireExclusive();`,
+              state: { role: "owner", tool: "bash", lock: "独占持有", risk: "moderate", output: "-" },
+              logs: [{ cls: "info", text: "[lock] exclusiveLock acquired" }],
+            },
+            {
+              node: "exec",
+              status: "active",
+              edge: "e-lock-exec",
+              file: "src/tools/registry.ts:142",
+              title: "执行命令并截断",
+              desc: "执行 git push 并截断超长输出。",
+              code: `const raw = await executeFn(input);`,
+              state: { role: "owner", tool: "bash", lock: "独占持有", risk: "moderate", output: "To github.com:... main" },
+              logs: [{ cls: "success", text: "[bash] push completed" }],
+            },
+            {
+              node: "post",
+              status: "active",
+              edge: "e-exec-post",
+              file: "src/index.ts:103",
+              title: "Post-Hook 添加时间戳",
+              desc: "bash-timestamp 为输出加上 ISO 时间戳。",
+              code: `modifiedOutput: \`[\${timestamp}]\\n\${output}\``,
+              state: { role: "owner", tool: "bash", lock: "独占持有", risk: "moderate", output: "[时间戳]\\nTo github.com..." },
+              logs: [{ cls: "info", text: "[hook:bash-timestamp] 修改了 bash 的输出" }],
+            },
+            {
+              node: "ret",
+              status: "active",
+              edge: "e-post-ret",
+              file: "src/tools/registry.ts:157",
+              title: "释放锁并返回结果",
+              desc: "finally 释放独占锁。",
+              code: `registry.releaseExclusive();`,
+              state: { role: "owner", tool: "bash", lock: "已释放", risk: "moderate", output: "[时间戳]\\nTo github.com..." },
+              logs: [{ cls: "success", text: "[lock] released" }],
+            },
+          ];
+        },
+      },
+      {
+        id: "owner-write-file",
+        label: "owner + write_file（audit-log）",
+        dot: "#2563eb",
+        role: "owner",
+        toolName: "write_file",
+        input: '{ path: "notes.md" }',
+        buildSteps() {
+          return [
+            {
+              node: "init",
+              status: "active",
+              file: "src/index.ts:93-100",
+              title: "注册 Pre-Hook：audit-log",
+              desc: "audit-log 监听 write_file 与 edit_file，记录写入目标路径。",
+              code: `hookPipeline.registerPre('audit-log', (toolName, input) => {
+  if (toolName === 'write_file' || toolName === 'edit_file') {
+    console.log(\`  [audit] 文件写入操作: \${toolName} → \${path}\`);
+  }
+  return { action: 'allow' }
+});`,
+              state: { role: "owner", tool: "-", lock: "空闲", risk: "-", output: "-" },
+              logs: [{ cls: "info", text: "已注册 pre hook: audit-log" }],
+            },
+            {
+              node: "filter",
+              status: "active",
+              edge: "e-init-filter",
+              file: "src/tools/registry.ts:265",
+              title: "owner 允许 write_file",
+              desc: "通过角色权限检查。",
+              code: `canUseTool('owner', 'write_file') // true`,
+              state: { role: "owner", tool: "write_file", lock: "空闲", risk: "-", output: "-" },
+              logs: [{ cls: "success", text: "[roles] write_file allowed" }],
+            },
+            {
+              node: "llm",
+              status: "active",
+              edge: "e-filter-llm",
+              file: "src/agent/loop.ts:81",
+              title: "LLM 调用 write_file",
+              desc: "发起写入 notes.md 的调用。",
+              code: `tool-call: write_file({ path: "notes.md", content: "..." })`,
+              state: { role: "owner", tool: "write_file", lock: "空闲", risk: "-", output: "-" },
+              logs: [{ cls: "info", text: "[LLM] write_file({ path: \"notes.md\" })" }],
+            },
+            {
+              node: "bash",
+              status: "done",
+              edge: "e-llm-bash",
+              file: "src/tools/registry.ts:115",
+              title: "跳过 Bash 风险分类（非 bash 工具）",
+              desc: "toolName !== 'bash'，直接进入 Pre-Hook 管线。",
+              code: `if (toolName === 'bash' && ...) // false -> 跳过`,
+              state: { role: "owner", tool: "write_file", lock: "空闲", risk: "N/A", output: "-" },
+              logs: [{ cls: "info", text: "[classifier] 非 bash 工具，跳过" }],
+            },
+            {
+              node: "pre",
+              status: "active",
+              edge: "e-bash-pre",
+              file: "src/index.ts:94-99",
+              title: "audit-log 打印写入审计日志",
+              desc: "命中 write_file，输出 [audit] 日志并返回 { action: 'allow' }。",
+              code: `console.log(\`  [audit] 文件写入操作: write_file → notes.md\`);
+return { action: 'allow' };`,
+              state: { role: "owner", tool: "write_file", lock: "空闲", risk: "N/A", output: "-" },
+              logs: [{ cls: "info", text: "[audit] 文件写入操作: write_file → notes.md" }],
+            },
+            {
+              node: "lock",
+              status: "active",
+              edge: "e-pre-lock",
+              file: "src/tools/registry.ts:139",
+              title: "获取独占锁",
+              desc: "文件写入不是并发安全的，必须独占执行。",
+              code: `await registry.acquireExclusive();`,
+              state: { role: "owner", tool: "write_file", lock: "独占持有", risk: "N/A", output: "-" },
+              logs: [{ cls: "info", text: "[lock] exclusiveLock acquired" }],
+            },
+            {
+              node: "exec",
+              status: "active",
+              edge: "e-lock-exec",
+              file: "src/tools/registry.ts:142",
+              title: "写入文件完成",
+              desc: "执行 write_file 的 execute 函数。",
+              code: `const raw = await executeFn(input);`,
+              state: { role: "owner", tool: "write_file", lock: "独占持有", risk: "N/A", output: "已写入 notes.md" },
+              logs: [{ cls: "success", text: "[write_file] notes.md saved" }],
+            },
+            {
+              node: "post",
+              status: "active",
+              edge: "e-exec-post",
+              file: "src/index.ts:103-112",
+              title: "Post-Hook 跳过改写",
+              desc: "bash-timestamp 只对 bash 生效，对 write_file 返回 allow，输出保持原样。",
+              code: `if (toolName === 'bash') { ... }
+return { action: 'allow' };`,
+              state: { role: "owner", tool: "write_file", lock: "独占持有", risk: "N/A", output: "已写入 notes.md" },
+              logs: [{ cls: "info", text: "[hook:bash-timestamp] 跳过非 bash 工具" }],
+            },
+            {
+              node: "ret",
+              status: "active",
+              edge: "e-post-ret",
+              file: "src/tools/registry.ts:157",
+              title: "释放独占锁并返回",
+              desc: "返回结果给模型。",
+              code: `registry.releaseExclusive();`,
+              state: { role: "owner", tool: "write_file", lock: "已释放", risk: "N/A", output: "已写入 notes.md" },
+              logs: [{ cls: "success", text: "[lock] released" }],
+            },
+          ];
+        },
+      },
+      {
+        id: "guest-bash",
+        label: "guest / collaborator + bash（角色拦截）",
+        dot: "#7c3aed",
+        role: "guest",
+        toolName: "bash",
+        input: "（不会进入 execute）",
+        buildSteps() {
+          return [
+            {
+              node: "init",
+              status: "active",
+              file: "src/commands/security.ts:16-22",
+              title: "用户执行 /role guest",
+              desc: "命令处理器调用 registry.setRole('guest')，切换当前权限角色。（collaborator 同理，其 deny 列表直接包含 'bash'。）",
+              code: `registry.setRole('guest');
+const toolCount = registry.getActiveTools().length;`,
+              state: { role: "guest", tool: "-", lock: "空闲", risk: "-", output: "-" },
+              logs: [{ cls: "warn", text: "[security] 角色切换为 guest，可用工具: 7 个（只读）" }],
+            },
+            {
+              node: "filter",
+              status: "blocked",
+              edge: "e-init-filter",
+              file: "src/security/roles.ts:18-37 · registry.ts:265",
+              title: "getActiveTools() 直接移除 bash",
+              desc: "guest 采用白名单（get_weather / calculator / read_file / list_directory / glob / grep / rag_search）。bash 不在其中，canUseTool 返回 false。",
+              callout: { type: "info", text: "这是「最小权限原则」的第一道防线：模型根本看不到被禁止的工具定义，既省 Token 又从源头防误调。" },
+              code: `if (!canUseTool(this.currentRole, 'bash')) {
+  return false; // 从传给 LLM 的工具清单中剔除
+}`,
+              state: { role: "guest", tool: "bash（已隐藏）", lock: "未申请", risk: "-", output: "-" },
+              logs: [{ cls: "danger", text: "[roles] canUseTool('guest', 'bash') => false (已剔除)" }],
+            },
+            {
+              node: "pre-block",
+              status: "blocked",
+              edge: "e-filter-deny",
+              file: "src/tools/registry.ts:265",
+              title: "阻断完成：LLM 无法调用 bash",
+              desc: "后续的 LLM tool-call、bash 分类器、Hook 管线和读写锁都不会被触及。",
+              code: `// collaborator 同理：
+collaborator: { allow: "*", deny: ["bash"] }`,
+              state: { role: "guest", tool: "bash（不可见）", lock: "未申请", risk: "源头隔离", output: "仅可调用 7 个只读工具" },
+              logs: [{ cls: "success", text: "[security] 已在模型可见层完成隔离" }],
+            },
+          ];
+        },
+      },
+      {
+        id: "pre-hook-block",
+        label: "自定义 Pre-Hook block（钩子拦截）",
+        dot: "#0891b2",
+        role: "owner",
+        toolName: "write_file",
+        input: '{ path: ".env" }',
+        buildSteps() {
+          return [
+            {
+              node: "init",
+              status: "active",
+              file: "src/security/hook.ts:24-26",
+              title: "假设注册了自定义 Pre-Hook：protect-env",
+              desc: "开发者可以通过 hookPipeline.registerPre() 动态扩展策略，例如禁止写入 .env。",
+              code: `hookPipeline.registerPre('protect-env', (tool, input) => {
+  if (tool === 'write_file' && input.path === '.env') {
+    return { action: 'block', reason: '禁止修改 .env' };
+  }
+  return { action: 'allow' };
+});`,
+              state: { role: "owner", tool: "-", lock: "空闲", risk: "-", output: "-" },
+              logs: [{ cls: "info", text: "已注册自定义 pre hook: protect-env" }],
+            },
+            {
+              node: "filter",
+              status: "active",
+              edge: "e-init-filter",
+              file: "src/security/roles.ts:32",
+              title: "owner 允许 write_file",
+              desc: "角色层面允许写文件，工具暴露给模型。",
+              code: `canUseTool('owner', 'write_file') // true`,
+              state: { role: "owner", tool: "write_file", lock: "空闲", risk: "-", output: "-" },
+              logs: [{ cls: "success", text: "[roles] write_file allowed" }],
+            },
+            {
+              node: "llm",
+              status: "active",
+              edge: "e-filter-llm",
+              file: "src/agent/loop.ts:81",
+              title: "LLM 尝试写入 .env",
+              desc: "模型发起 write_file({ path: '.env' })。",
+              code: `tool-call: write_file({ path: ".env", content: "..." })`,
+              state: { role: "owner", tool: "write_file", lock: "空闲", risk: "-", output: "-" },
+              logs: [{ cls: "warn", text: "[LLM] write_file({ path: \".env\" })" }],
+            },
+            {
+              node: "pre",
+              status: "blocked",
+              edge: "e-bash-pre",
+              file: "src/security/hook.ts:38-43",
+              title: "runPre 命中 block，立即短路返回",
+              desc: "只要任意一个 Pre-Hook 返回 action: 'block'，runPre 会立刻中断循环并把该 HookResult 返回给 Registry。",
+              code: `if (result.action === "block") {
+  console.log(\`  [hook:\${hook.name}] 拦截 \${toolName}: \${result.reason}\`);
+  return result;
+}`,
+              state: { role: "owner", tool: "write_file", lock: "空闲", risk: "hook block", output: "-" },
+              logs: [{ cls: "danger", text: "[hook:protect-env] 拦截 write_file: 禁止修改 .env" }],
+            },
+            {
+              node: "pre-block",
+              status: "blocked",
+              edge: "e-pre-block",
+              file: "src/tools/registry.ts:128-130",
+              title: "返回 [Hook 拦截] 文本给 LLM",
+              desc: "跳过读写锁、跳过真实文件写入、跳过 Post-Hook，把原因安全地反馈给模型。",
+              code: `if (preResult.action === 'block') {
+  return \`[Hook 拦截] \${preResult.reason || '操作被阻止'}\`;
+}`,
+              state: { role: "owner", tool: "write_file", lock: "未申请", risk: "blocked", output: "[Hook 拦截] 禁止修改 .env" },
+              logs: [{ cls: "danger", text: "[result] [Hook 拦截] 禁止修改 .env" }],
+            },
+          ];
+        },
+      },
+    ];
+
+    let currentScenarioIndex = 0;
+    let currentStepIndex = 0;
+    let playTimer = null;
+
+    const scenariosBar = document.getElementById("scenariosBar");
+    const stepDots = document.getElementById("stepDots");
+    const btnPrev = document.getElementById("btnPrev");
+    const btnNext = document.getElementById("btnNext");
+    const btnPlay = document.getElementById("btnPlay");
+    const btnReset = document.getElementById("btnReset");
+    const simulateActualBugEl = document.getElementById("simulateActualBug");
+
+    function getCurrentScenario() {
+      return SCENARIOS[currentScenarioIndex];
+    }
+
+    function getSteps() {
+      return getCurrentScenario().buildSteps(simulateActualBugEl.checked);
+    }
+
+    function stopPlay() {
+      if (playTimer) {
+        clearInterval(playTimer);
+        playTimer = null;
+      }
+      btnPlay.textContent = "▶ 自动播放";
+    }
+
+    function startPlay() {
+      stopPlay();
+      const steps = getSteps();
+      if (currentStepIndex >= steps.length - 1) {
+        currentStepIndex = 0;
+      }
+      btnPlay.textContent = "⏸ 暂停";
+      render();
+      playTimer = setInterval(() => {
+        const s = getSteps();
+        if (currentStepIndex < s.length - 1) {
+          currentStepIndex++;
+          render();
+        } else {
+          stopPlay();
+        }
+      }, 1600);
+    }
+
+    function renderScenarios() {
+      scenariosBar.innerHTML = "";
+      SCENARIOS.forEach((sc, idx) => {
+        const btn = document.createElement("button");
+        btn.className = "scenario-btn" + (idx === currentScenarioIndex ? " active" : "");
+        btn.innerHTML = `<span class="dot" style="background:${idx === currentScenarioIndex ? "#fff" : sc.dot}"></span>${sc.label}`;
+        btn.onclick = () => {
+          stopPlay();
+          currentScenarioIndex = idx;
+          currentStepIndex = 0;
+          render();
+        };
+        scenariosBar.appendChild(btn);
+      });
+    }
+
+    function renderMatrix(activeRole) {
+      document.getElementById("activeRoleBadge").textContent = `当前场景角色: ${activeRole}`;
+      const body = document.getElementById("roleMatrixBody");
+      body.innerHTML = TOOLS_META.map((t) => {
+        const cell = (role) => {
+          const ok = canUseTool(role, t.name);
+          const highlight = role === activeRole ? ' style="background: var(--primary-soft);"' : "";
+          return `<td class="center"${highlight}><span class="${ok ? "allow-pill" : "deny-pill"}">${ok ? "允许" : "禁止"}</span></td>`;
+        };
+        return `<tr>
+          <td><span class="inline-code">${t.name}</span></td>
+          ${cell("owner")}
+          ${cell("collaborator")}
+          ${cell("guest")}
+          <td class="center" style="color: var(--subtle); font-size: 12px;">${t.lock}</td>
+        </tr>`;
+      }).join("");
+    }
+
+    function resetDiagram() {
+      document.querySelectorAll("svg.diagram .node").forEach((el) => {
+        el.classList.remove("active", "done", "blocked", "warn", "dim", "skipped");
+      });
+      document.querySelectorAll("svg.diagram .edge").forEach((el) => {
+        el.classList.remove("active", "done", "blocked");
+        el.setAttribute("marker-end", "url(#arrow)");
+      });
+    }
+
+    function render() {
+      const scenario = getCurrentScenario();
+      const steps = getSteps();
+      if (currentStepIndex >= steps.length) currentStepIndex = steps.length - 1;
+      const step = steps[currentStepIndex];
+
+      renderScenarios();
+      renderMatrix(scenario.role);
+      document.getElementById("scenarioBadge").textContent = scenario.label;
+
+      // Step dots
+      stepDots.innerHTML = "";
+      steps.forEach((s, i) => {
+        const d = document.createElement("button");
+        d.className = "step-dot";
+        d.textContent = i + 1;
+        if (i === currentStepIndex) {
+          d.classList.add(s.status === "blocked" ? "blocked" : s.status === "warn" ? "warn" : "active");
+        } else if (i < currentStepIndex) {
+          d.classList.add("done");
+        }
+        d.title = s.title;
+        d.onclick = () => {
+          stopPlay();
+          currentStepIndex = i;
+          render();
+        };
+        stepDots.appendChild(d);
+      });
+
+      btnPrev.disabled = currentStepIndex === 0;
+      btnNext.disabled = currentStepIndex >= steps.length - 1;
+
+      // Inspector
+      document.getElementById("stepFileRef").textContent = step.file;
+      document.getElementById("stepTitle").textContent = step.title;
+      document.getElementById("stepCounter").textContent = `${currentStepIndex + 1} / ${steps.length}`;
+      document.getElementById("stepDesc").textContent = step.desc;
+      document.getElementById("stepCode").textContent = step.code;
+
+      const calloutEl = document.getElementById("stepCallout");
+      if (step.callout) {
+        calloutEl.innerHTML = `<div class="callout ${step.callout.type}">${step.callout.text}</div>`;
+      } else {
+        calloutEl.innerHTML = "";
+      }
+
+      // State snapshot
+      document.getElementById("lockBadge").textContent = `锁：${step.state.lock}`;
+      document.getElementById("stateGrid").innerHTML = [
+        ["当前角色", step.state.role],
+        ["目标工具", step.state.tool],
+        ["风险分类", step.state.risk],
+        ["输出摘要", step.state.output],
+      ].map(([k, v]) => `
+        <div class="state-item">
+          <div class="state-key">${k}</div>
+          <div class="state-val">${v}</div>
+        </div>
+      `).join("");
+
+      // Console log accumulated up to current step
+      const consoleEl = document.getElementById("consoleLog");
+      const logs = [];
+      for (let i = 0; i <= currentStepIndex; i++) {
+        (steps[i].logs || []).forEach((l) => logs.push({ step: i + 1, ...l }));
+      }
+      consoleEl.innerHTML = logs.map((l) => `<div class="log-line ${l.cls}">[${l.step}] ${l.text}</div>`).join("");
+      consoleEl.scrollTop = consoleEl.scrollHeight;
+
+      // Diagram highlighting
+      resetDiagram();
+      const visitedNodes = new Set(steps.slice(0, currentStepIndex).map((s) => s.node));
+      const allScenarioNodes = new Set(steps.map((s) => s.node));
+
+      document.querySelectorAll("svg.diagram .node").forEach((el) => {
+        const id = el.dataset.node;
+        if (id === step.node) {
+          el.classList.add(step.status === "blocked" ? "blocked" : step.status === "warn" ? "warn" : "active");
+        } else if (visitedNodes.has(id)) {
+          el.classList.add("done");
+        } else if (!allScenarioNodes.has(id)) {
+          el.classList.add("dim", "skipped");
+        } else {
+          el.classList.add("dim");
+        }
+      });
+
+      for (let i = 0; i <= currentStepIndex; i++) {
+        const edgeId = steps[i].edge;
+        if (!edgeId) continue;
+        const edgeEl = document.getElementById(edgeId);
+        if (!edgeEl) continue;
+        if (i === currentStepIndex) {
+          const isBlock = steps[i].status === "blocked";
+          edgeEl.classList.add(isBlock ? "blocked" : "active");
+          edgeEl.setAttribute("marker-end", isBlock ? "url(#arrow-danger)" : "url(#arrow-active)");
+        } else {
+          edgeEl.classList.add("done");
+          edgeEl.setAttribute("marker-end", "url(#arrow-done)");
+        }
+      }
+    }
+
+    // Bind node click -> jump to that node's step in current scenario
+    document.querySelectorAll("svg.diagram .node").forEach((el) => {
+      el.addEventListener("click", () => {
+        const nodeId = el.dataset.node;
+        const steps = getSteps();
+        const idx = steps.findIndex((s) => s.node === nodeId);
+        if (idx !== -1) {
+          stopPlay();
+          currentStepIndex = idx;
+          render();
+        }
+      });
+    });
+
+    btnPrev.onclick = () => {
+      stopPlay();
+      if (currentStepIndex > 0) {
+        currentStepIndex--;
+        render();
+      }
+    };
+
+    btnNext.onclick = () => {
+      stopPlay();
+      if (currentStepIndex < getSteps().length - 1) {
+        currentStepIndex++;
+        render();
+      }
+    };
+
+    btnPlay.onclick = () => {
+      if (playTimer) stopPlay();
+      else startPlay();
+    };
+
+    btnReset.onclick = () => {
+      stopPlay();
+      currentStepIndex = 0;
+      render();
+    };
+
+    simulateActualBugEl.onchange = () => {
+      stopPlay();
+      currentStepIndex = 0;
+      render();
+    };
+
+    document.addEventListener("keydown", (e) => {
+      if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+      if (e.key === "ArrowRight") btnNext.click();
+      else if (e.key === "ArrowLeft") btnPrev.click();
+      else if (e.key === " ") {
+        e.preventDefault();
+        btnPlay.click();
+      } else if (e.key.toLowerCase() === "r") btnReset.click();
+    });
+
+    render();
+  </script>
+</body>
+</html>
