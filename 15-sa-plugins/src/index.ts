@@ -146,7 +146,7 @@ async function main() {
       },
     );
     messages = postResult.messages;
-    console.log(`  [Token] ~${estimateMessageTokens(messages)} tokens`);
+    // console.log(`  [Token] ~${estimateMessageTokens(messages)} tokens`);
   }
 
   function ask() {

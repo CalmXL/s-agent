@@ -1,0 +1,1324 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Super Agent 工具全流程动态图解 — 15-sa-plugins</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    /* Standalone theme tokens for direct browser viewing */
+    :root {
+      --background: #f8fafc;
+      --content: #f1f5f9;
+      --card: #ffffff;
+      --sidebar: #e2e8f0;
+      --border: #cbd5e1;
+      --card-border: #e2e8f0;
+      --foreground: #0f172a;
+      --muted-foreground: #475569;
+      --code-foreground: #1e293b;
+      --primary: #2563eb;
+      --primary-foreground: #ffffff;
+      --secondary: #e2e8f0;
+      --secondary-foreground: #1e293b;
+      --success: #16a34a;
+      --warning: #d97706;
+      --error: #dc2626;
+      --chart-1: #2563eb;
+      --chart-2: #0891b2;
+      --chart-3: #7c3aed;
+      --chart-4: #4f46e5;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #0b1120;
+        --content: #111827;
+        --card: #1e293b;
+        --sidebar: #0f172a;
+        --border: #334155;
+        --card-border: #1e293b;
+        --foreground: #f1f5f9;
+        --muted-foreground: #94a3b8;
+        --code-foreground: #e2e8f0;
+        --primary: #3b82f6;
+        --primary-foreground: #ffffff;
+        --secondary: #334155;
+        --secondary-foreground: #f1f5f9;
+        --success: #22c55e;
+        --warning: #f59e0b;
+        --error: #ef4444;
+        --chart-1: #60a5fa;
+        --chart-2: #22d3ee;
+        --chart-3: #a78bfa;
+        --chart-4: #818cf8;
+      }
+    }
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-size: 14px;
+    }
+    /* Semantic node & flow animations */
+    .node-box {
+      transition: opacity 0.3s ease, filter 0.3s ease;
+    }
+    .node-box > rect:nth-of-type(2) {
+      transition: stroke 0.25s ease, stroke-width 0.25s ease;
+    }
+    .node-dim {
+      opacity: 0.38;
+    }
+    .node-active {
+      opacity: 1;
+      filter: drop-shadow(0 0 10px color-mix(in srgb, var(--primary) 42%, transparent));
+    }
+    .node-active > rect:nth-of-type(2) {
+      stroke: var(--primary);
+      stroke-width: 2.2;
+    }
+    .node-done {
+      opacity: 0.92;
+    }
+    .node-pulse {
+      animation: ringPulse 1.8s ease-out infinite;
+      transform-box: fill-box;
+      transform-origin: center;
+    }
+    @keyframes ringPulse {
+      0% { opacity: 0.75; transform: scale(1); }
+      100% { opacity: 0; transform: scale(1.16); }
+    }
+    .edge-path {
+      transition: opacity 0.3s ease, stroke-width 0.3s ease;
+      opacity: 0.22;
+    }
+    .edge-active {
+      opacity: 1;
+      stroke-width: 2.8;
+      stroke-dasharray: 8 6;
+      animation: dashFlow 0.75s linear infinite;
+    }
+    .edge-done {
+      opacity: 0.65;
+      stroke-width: 2;
+    }
+    @keyframes dashFlow {
+      from { stroke-dashoffset: 28; }
+      to { stroke-dashoffset: 0; }
+    }
+    .packet {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .packet-run {
+      opacity: 1;
+    }
+    .chip-enter {
+      animation: chipPop 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    @keyframes chipPop {
+      from { opacity: 0; transform: translateY(6px) scale(0.94); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .bar-fill {
+      transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .rw-slot {
+      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease;
+    }
+    .trunc-seg {
+      transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease;
+    }
+    /* Subtle scrollbar for code/timeline strips */
+    .thin-scroll::-webkit-scrollbar { height: 6px; width: 6px; }
+    .thin-scroll::-webkit-scrollbar-thumb {
+      background: var(--border);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-4">
+
+    <!-- Header -->
+    <header class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 pb-3 border-b border-[var(--border)]">
+      <div class="space-y-1 min-w-0">
+        <div class="flex flex-wrap items-center gap-2">
+          <h1 class="text-lg sm:text-xl font-semibold tracking-tight text-[var(--foreground)]">
+            Super Agent 工具全流程动态图解
+          </h1>
+          <span class="text-xs font-mono px-2 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)]">
+            15-sa-plugins
+          </span>
+        </div>
+        <p class="text-xs sm:text-sm text-[var(--muted-foreground)]">
+          从启动注册（内置 / MCP / Skill / Plugin）到 Prompt 构建、AI SDK 封装、读写锁执行与结果回流的完整生命周期
+        </p>
+      </div>
+
+      <!-- Scenario Switcher -->
+      <div class="flex items-center gap-1.5 p-1 rounded-lg bg-[var(--card)] border border-[var(--border)] self-start lg:self-auto shrink-0">
+        <button id="scen-direct" type="button"
+          class="text-xs px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer">
+          场景 A：插件直接调用
+        </button>
+        <button id="scen-defer" type="button"
+          class="text-xs px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer">
+          场景 B：延迟工具 tool_search
+        </button>
+      </div>
+    </header>
+
+    <!-- Controls Bar -->
+    <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-prev" type="button"
+            class="text-xs px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:bg-[var(--secondary)] text-[var(--foreground)] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
+            ← 上一步
+          </button>
+          <button id="btn-play" type="button"
+            class="text-xs px-3.5 py-1.5 rounded-lg font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition-opacity cursor-pointer min-w-[88px]">
+            ▶ 自动播放
+          </button>
+          <button id="btn-next" type="button"
+            class="text-xs px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:bg-[var(--secondary)] text-[var(--foreground)] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
+            下一步 →
+          </button>
+          <button id="btn-reset" type="button"
+            class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)] transition-colors cursor-pointer">
+            ↺ 重置
+          </button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3 text-xs text-[var(--muted-foreground)]">
+          <label class="flex items-center gap-1.5">
+            速度
+            <select id="sel-speed"
+              class="text-xs bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)] rounded-md px-2 py-1 cursor-pointer">
+              <option value="5200">慢速 (5.2s)</option>
+              <option value="3600" selected>标准 (3.6s)</option>
+              <option value="2200">快速 (2.2s)</option>
+            </select>
+          </label>
+          <span class="hidden sm:inline font-mono">快捷键: ← / → / Space</span>
+          <span id="step-counter" class="font-mono font-semibold text-[var(--foreground)] tabular-nums">1 / 9</span>
+        </div>
+      </div>
+
+      <!-- Step Timeline Strip -->
+      <div id="timeline" class="flex items-center gap-1.5 overflow-x-auto thin-scroll pb-1"></div>
+    </section>
+
+    <!-- Main 2-Column Area -->
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+
+      <!-- Left: Interactive Animated Architecture Diagram -->
+      <section class="xl:col-span-7 bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 sm:p-4 space-y-3 min-w-0">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span id="phase-badge" class="text-xs font-medium px-2 py-0.5 rounded-full border"></span>
+            <h2 id="diagram-title" class="text-sm font-semibold text-[var(--foreground)]">系统架构与实时数据流</h2>
+          </div>
+          <div class="flex flex-wrap items-center gap-3 text-xs text-[var(--muted-foreground)]">
+            <span class="flex items-center gap-1">
+              <span class="inline-block w-2.5 h-2.5 rounded-full" style="background: var(--primary)"></span>当前激活
+            </span>
+            <span class="flex items-center gap-1">
+              <span class="inline-block w-2.5 h-2.5 rounded-full" style="background: var(--success)"></span>已完成/正常
+            </span>
+            <span class="flex items-center gap-1">
+              <span class="inline-block w-2.5 h-2.5 rounded-full" style="background: var(--warning)"></span>延迟/排队
+            </span>
+          </div>
+        </div>
+
+        <!-- SVG Pipeline Canvas -->
+        <div class="w-full overflow-x-auto thin-scroll rounded-lg bg-[var(--content)] border border-[var(--card-border)] p-2">
+          <svg id="arch-svg" viewBox="0 0 820 430" class="w-full min-w-[640px] h-auto block select-none" aria-label="工具生命周期架构图">
+            <defs>
+              <marker id="arrow-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--muted-foreground)" />
+              </marker>
+              <marker id="arrow-primary" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--primary)" />
+              </marker>
+              <marker id="arrow-warning" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--warning)" />
+              </marker>
+              <marker id="arrow-success" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--success)" />
+              </marker>
+            </defs>
+
+            <!-- Phase background columns -->
+            <rect x="12" y="12" width="188" height="406" rx="12" fill="var(--sidebar)" fill-opacity="0.55" stroke="var(--card-border)" stroke-dasharray="4 4" />
+            <text x="106" y="34" text-anchor="middle" font-size="12" font-weight="600" fill="var(--muted-foreground)">阶段 1 · 来源注册</text>
+
+            <rect x="218" y="12" width="372" height="406" rx="12" fill="var(--sidebar)" fill-opacity="0.35" stroke="var(--card-border)" stroke-dasharray="4 4" />
+            <text x="404" y="34" text-anchor="middle" font-size="12" font-weight="600" fill="var(--muted-foreground)">阶段 2 · 注册中心 / Prompt / LLM 决策</text>
+
+            <rect x="608" y="12" width="200" height="406" rx="12" fill="var(--sidebar)" fill-opacity="0.55" stroke="var(--card-border)" stroke-dasharray="4 4" />
+            <text x="708" y="34" text-anchor="middle" font-size="12" font-weight="600" fill="var(--muted-foreground)">阶段 3 · 执行与回流</text>
+
+            <!-- Edges -->
+            <g id="edges" fill="none" stroke="var(--muted-foreground)" stroke-width="1.8">
+              <path id="e-builtin-reg" class="edge-path" d="M 182 95 C 212 95, 212 135, 240 135" marker-end="url(#arrow-muted)" />
+              <path id="e-mod-reg" class="edge-path" d="M 182 180 C 212 180, 212 155, 240 155" marker-end="url(#arrow-muted)" />
+              <path id="e-mcp-reg" class="edge-path" d="M 182 265 C 218 265, 214 175, 240 175" marker-end="url(#arrow-muted)" />
+              <path id="e-plugin-reg" class="edge-path" d="M 182 350 C 224 350, 218 195, 240 195" marker-end="url(#arrow-muted)" />
+
+              <path id="e-reg-prompt" class="edge-path" d="M 326 212 L 326 272" marker-end="url(#arrow-muted)" />
+              <path id="e-reg-sdk" class="edge-path" d="M 412 145 L 444 145" marker-end="url(#arrow-muted)" />
+              <path id="e-prompt-sdk" class="edge-path" d="M 412 315 C 430 315, 428 175, 444 175" marker-end="url(#arrow-muted)" />
+              <path id="e-sdk-llm" class="edge-path" d="M 510 212 L 510 272" marker-end="url(#arrow-muted)" />
+
+              <!-- LLM -> tool_search -> Registry (defer branch) -->
+              <path id="e-llm-reg-defer" class="edge-path" d="M 444 295 C 416 295, 434 225, 386 212" marker-end="url(#arrow-muted)" />
+
+              <!-- LLM -> Lock -> Target -> Truncate -> Loop -->
+              <path id="e-llm-lock" class="edge-path" d="M 576 315 C 604 315, 602 105, 628 105" marker-end="url(#arrow-muted)" />
+              <path id="e-lock-exec" class="edge-path" d="M 708 148 L 708 182" marker-end="url(#arrow-muted)" />
+              <path id="e-exec-trunc" class="edge-path" d="M 708 248 L 708 282" marker-end="url(#arrow-muted)" />
+
+              <!-- Return loop from Truncate back to SDK/LLM -->
+              <path id="e-trunc-loop" class="edge-path" d="M 708 352 C 708 400, 510 404, 510 356" marker-end="url(#arrow-muted)" />
+            </g>
+
+            <!-- Edge Labels -->
+            <g font-size="12" fill="var(--muted-foreground)" text-anchor="middle">
+              <text id="lbl-defer" x="415" y="250" opacity="0">tool_search</text>
+              <text id="lbl-loop" x="612" y="388" opacity="0">tool-result → Step N+1 / 结束</text>
+            </g>
+
+            <!-- Nodes -->
+            <!-- Phase 1: Sources -->
+            <g id="n-builtin" class="node-box" transform="translate(28, 60)">
+              <rect class="pulse-ring" width="154" height="70" rx="10" fill="none" stroke="var(--primary)" stroke-width="2" opacity="0" />
+              <rect width="154" height="70" rx="10" fill="var(--card)" stroke="var(--border)" stroke-width="1.6" />
+              <text x="12" y="24" font-size="12" font-weight="700" fill="var(--chart-1)">内置工具 allTools</text>
+              <text x="12" y="42" font-size="12" fill="var(--foreground)">10 个 + tool_search</text>
+              <text x="12" y="59" font-size="12" fill="var(--muted-foreground)">read / edit / bash ...</text>
+            </g>
+
+            <g id="n-modules" class="node-box" transform="translate(28, 145)">
+              <rect class="pulse-ring" width="154" height="70" rx="10" fill="none" stroke="var(--primary)" stroke-width="2" opacity="0" />
+              <rect width="154" height="70" rx="10" fill="var(--card)" stroke="var(--border)" stroke-width="1.6" />
+              <text x="12" y="24" font-size="12" font-weight="700" fill="var(--chart-2)">能力模块</text>
+              <text x="12" y="42" font-size="12" fill="var(--foreground)">Memory / RAG / Skill</text>
+              <text x="12" y="59" font-size="12" fill="var(--muted-foreground)">load_skill 仅扫索引</text>
+            </g>
+
+            <g id="n-mcp" class="node-box" transform="translate(28, 230)">
+              <rect class="pulse-ring" width="154" height="70" rx="10" fill="none" stroke="var(--warning)" stroke-width="2" opacity="0" />
+              <rect width="154" height="70" rx="10" fill="var(--card)" stroke="var(--border)" stroke-width="1.6" />
+              <text x="12" y="24" font-size="12" font-weight="700" fill="var(--warning)">MCP Server</text>
+              <text x="12" y="42" font-size="12" fill="var(--foreground)">mcp__github__*</text>
+              <text x="12" y="59" font-size="12" fill="var(--muted-foreground)">shouldDefer: true</text>
+            </g>
+
+            <g id="n-plugin" class="node-box" transform="translate(28, 315)">
+              <rect class="pulse-ring" width="154" height="70" rx="10" fill="none" stroke="var(--primary)" stroke-width="2" opacity="0" />
+              <rect width="154" height="70" rx="10" fill="var(--card)" stroke="var(--border)" stroke-width="1.6" />
+              <text x="12" y="24" font-size="12" font-weight="700" fill="var(--chart-3)">Plugins (.env)</text>
+              <text x="12" y="42" font-size="12" fill="var(--foreground)">supabase__*</text>
+              <text x="12" y="59" font-size="12" fill="var(--muted-foreground)">activate / destroy</text>
+            </g>
+
+            <!-- Phase 2: Registry, Prompt, SDK, LLM -->
+            <g id="n-registry" class="node-box" transform="translate(240, 100)">
+              <rect class="pulse-ring" width="172" height="112" rx="12" fill="none" stroke="var(--primary)" stroke-width="2" opacity="0" />
+              <rect width="172" height="112" rx="12" fill="var(--card)" stroke="var(--border)" stroke-width="1.8" />
+              <text x="86" y="26" text-anchor="middle" font-size="13" font-weight="700" fill="var(--foreground)">ToolRegistry</text>
+              <line x1="14" y1="36" x2="158" y2="36" stroke="var(--card-border)" />
+              <text id="reg-count-txt" x="14" y="58" font-size="12" fill="var(--foreground)">tools: 0 个</text>
+              <text id="reg-active-txt" x="14" y="78" font-size="12" fill="var(--success)">active: 0 个</text>
+              <text id="reg-defer-txt" x="14" y="98" font-size="12" fill="var(--warning)">deferred: 0 个</text>
+            </g>
+
+            <g id="n-prompt" class="node-box" transform="translate(240, 272)">
+              <rect class="pulse-ring" width="172" height="82" rx="12" fill="none" stroke="var(--primary)" stroke-width="2" opacity="0" />
+              <rect width="172" height="82" rx="12" fill="var(--card)" stroke="var(--border)" stroke-width="1.6" />
+              <text x="86" y="26" text-anchor="middle" font-size="13" font-weight="700" fill="var(--foreground)">PromptBuilder</text>
+              <text x="86" y="48" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">7 个 pipe 组装</text>
+              <text x="86" y="67" text-anchor="middle" font-size="12" fill="var(--warning)">仅含 defer 摘要</text>
+            </g>
+
+            <g id="n-sdk" class="node-box" transform="translate(444, 100)">
+              <rect class="pulse-ring" width="132" height="112" rx="12" fill="none" stroke="var(--primary)" stroke-width="2" opacity="0" />
+              <rect width="132" height="112" rx="12" fill="var(--card)" stroke="var(--border)" stroke-width="1.6" />
+              <text x="66" y="26" text-anchor="middle" font-size="13" font-weight="700" fill="var(--foreground)">AI SDK 适配</text>
+              <line x1="12" y1="36" x2="120" y2="36" stroke="var(--card-border)" />
+              <text x="66" y="56" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">步前上下文防线</text>
+              <text x="66" y="76" text-anchor="middle" font-size="12" fill="var(--foreground)">toAISDKFormat()</text>
+              <text x="66" y="96" text-anchor="middle" font-size="12" fill="var(--chart-4)">套锁 + 截断代理</text>
+            </g>
+
+            <g id="n-llm" class="node-box" transform="translate(444, 272)">
+              <rect class="pulse-ring" width="132" height="82" rx="12" fill="none" stroke="var(--primary)" stroke-width="2" opacity="0" />
+              <rect width="132" height="82" rx="12" fill="var(--card)" stroke="var(--border)" stroke-width="1.8" />
+              <text x="66" y="26" text-anchor="middle" font-size="13" font-weight="700" fill="var(--primary)">LLM streamText</text>
+              <text id="llm-sub1" x="66" y="48" text-anchor="middle" font-size="12" fill="var(--foreground)">流式推理决策</text>
+              <text id="llm-sub2" x="66" y="67" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">loop-detection</text>
+            </g>
+
+            <!-- Phase 3: Lock, Execute, Truncate -->
+            <g id="n-lock" class="node-box" transform="translate(628, 66)">
+              <rect class="pulse-ring" width="160" height="82" rx="12" fill="none" stroke="var(--primary)" stroke-width="2" opacity="0" />
+              <rect width="160" height="82" rx="12" fill="var(--card)" stroke="var(--border)" stroke-width="1.6" />
+              <text x="80" y="26" text-anchor="middle" font-size="13" font-weight="700" fill="var(--foreground)">读写锁调度</text>
+              <text x="80" y="48" text-anchor="middle" font-size="12" fill="var(--success)">只读：共享并行</text>
+              <text x="80" y="67" text-anchor="middle" font-size="12" fill="var(--warning)">写入：独占排队</text>
+            </g>
+
+            <g id="n-exec" class="node-box" transform="translate(628, 182)">
+              <rect class="pulse-ring" width="160" height="66" rx="12" fill="none" stroke="var(--primary)" stroke-width="2" opacity="0" />
+              <rect width="160" height="66" rx="12" fill="var(--card)" stroke="var(--border)" stroke-width="1.6" />
+              <text x="80" y="26" text-anchor="middle" font-size="13" font-weight="700" fill="var(--foreground)">executeFn()</text>
+              <text id="exec-target-txt" x="80" y="49" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">FS / Shell / HTTP</text>
+            </g>
+
+            <g id="n-trunc" class="node-box" transform="translate(628, 282)">
+              <rect class="pulse-ring" width="160" height="70" rx="12" fill="none" stroke="var(--success)" stroke-width="2" opacity="0" />
+              <rect width="160" height="70" rx="12" fill="var(--card)" stroke="var(--border)" stroke-width="1.6" />
+              <text x="80" y="26" text-anchor="middle" font-size="13" font-weight="700" fill="var(--foreground)">截断 &amp; 写回</text>
+              <text x="80" y="47" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">Head 60% / Tail 40%</text>
+              <text x="80" y="63" text-anchor="middle" font-size="12" fill="var(--success)">finally 释放锁</text>
+            </g>
+
+            <!-- Animated moving packets layer -->
+            <g id="packets-layer"></g>
+          </svg>
+        </div>
+
+        <!-- Contextual Interactive Mini-Widget (Token Bar / RW Lock / Truncation) -->
+        <div id="mini-stage" class="rounded-lg bg-[var(--content)] border border-[var(--card-border)] p-3 space-y-2.5"></div>
+      </section>
+
+      <!-- Right: Step Explanation + Live Registry Inspector + Code -->
+      <section class="xl:col-span-5 space-y-4 min-w-0">
+
+        <!-- Explanation Card -->
+        <article class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <p id="exp-kicker" class="text-xs font-mono text-[var(--primary)] font-semibold"></p>
+              <h3 id="exp-title" class="text-base font-semibold text-[var(--foreground)] mt-0.5"></h3>
+            </div>
+            <span id="exp-file" class="text-xs font-mono px-2 py-0.5 rounded bg-[var(--content)] border border-[var(--border)] text-[var(--code-foreground)] shrink-0"></span>
+          </div>
+
+          <p id="exp-summary" class="text-sm leading-relaxed text-[var(--foreground)]"></p>
+
+          <ul id="exp-points" class="space-y-1.5 text-xs sm:text-sm text-[var(--muted-foreground)] list-disc pl-4"></ul>
+
+          <!-- Code snippet -->
+          <div class="rounded-lg bg-[var(--content)] border border-[var(--card-border)] overflow-hidden">
+            <div class="px-3 py-1.5 border-b border-[var(--card-border)] flex items-center justify-between text-xs text-[var(--muted-foreground)]">
+              <span class="font-mono">核心源码</span>
+              <span id="exp-code-note"></span>
+            </div>
+            <pre class="p-3 text-xs font-mono leading-relaxed overflow-x-auto thin-scroll text-[var(--code-foreground)] m-0"><code id="exp-code"></code></pre>
+          </div>
+        </article>
+
+        <!-- Live Registry Inspector -->
+        <article class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-sm font-semibold text-[var(--foreground)]">实时状态快照 · ToolRegistry</h3>
+            <span id="inspector-stats" class="text-xs font-mono text-[var(--muted-foreground)]"></span>
+          </div>
+
+          <div class="space-y-2">
+            <div>
+              <div class="text-xs font-medium text-[var(--success)] mb-1 flex items-center justify-between">
+                <span>Active 工具（会发送给 LLM）</span>
+                <span id="cnt-active" class="font-mono">0</span>
+              </div>
+              <div id="list-active" class="flex flex-wrap gap-1.5 min-h-[28px]"></div>
+            </div>
+
+            <div class="pt-2 border-t border-[var(--card-border)]">
+              <div class="text-xs font-medium text-[var(--warning)] mb-1 flex items-center justify-between">
+                <span>Deferred 工具（仅暴露摘要，需 tool_search）</span>
+                <span id="cnt-defer" class="font-mono">0</span>
+              </div>
+              <div id="list-defer" class="flex flex-wrap gap-1.5 min-h-[28px]"></div>
+            </div>
+
+            <div class="pt-2 border-t border-[var(--card-border)]">
+              <div class="text-xs font-medium text-[var(--primary)] mb-1 flex items-center justify-between">
+                <span>discoveredTools Set（本会话已解锁）</span>
+                <span id="cnt-disc" class="font-mono">0</span>
+              </div>
+              <div id="list-disc" class="flex flex-wrap gap-1.5 min-h-[24px]"></div>
+            </div>
+          </div>
+        </article>
+
+      </section>
+    </div>
+
+    <!-- Bottom Quick Reference: 4 Extensions Comparison -->
+    <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-2">
+      <h3 class="text-sm font-semibold text-[var(--foreground)]">一图区分：四种工具来源的加载策略</h3>
+      <div class="overflow-x-auto thin-scroll">
+        <table class="w-full text-xs text-left border-collapse min-w-[560px]">
+          <thead>
+            <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+              <th class="py-2 pr-3 font-medium">来源</th>
+              <th class="py-2 pr-3 font-medium">加载时机</th>
+              <th class="py-2 pr-3 font-medium">命名规则</th>
+              <th class="py-2 pr-3 font-medium">默认 shouldDefer</th>
+              <th class="py-2 font-medium">典型代表</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-[var(--card-border)] text-[var(--foreground)]">
+            <tr>
+              <td class="py-2 pr-3 font-medium" style="color: var(--chart-1)">内置工具</td>
+              <td class="py-2 pr-3">启动同步注册</td>
+              <td class="py-2 pr-3 font-mono">原名</td>
+              <td class="py-2 pr-3">仅 <span class="font-mono">start_preview</span> 为 true</td>
+              <td class="py-2 text-[var(--muted-foreground)]">read_file, edit_file, bash, glob, grep</td>
+            </tr>
+            <tr>
+              <td class="py-2 pr-3 font-medium" style="color: var(--chart-2)">能力模块</td>
+              <td class="py-2 pr-3">启动同步注册</td>
+              <td class="py-2 pr-3 font-mono">原名</td>
+              <td class="py-2 pr-3">false（Skill 正文按需读）</td>
+              <td class="py-2 text-[var(--muted-foreground)]">memory, rag_*, load_skill</td>
+            </tr>
+            <tr>
+              <td class="py-2 pr-3 font-medium" style="color: var(--warning)">MCP Server</td>
+              <td class="py-2 pr-3">启动异步 connect</td>
+              <td class="py-2 pr-3 font-mono">mcp__&lt;srv&gt;__&lt;name&gt;</td>
+              <td class="py-2 pr-3 font-semibold" style="color: var(--warning)">true（强制延迟）</td>
+              <td class="py-2 text-[var(--muted-foreground)]">mcp__github__list_issues 等</td>
+            </tr>
+            <tr>
+              <td class="py-2 pr-3 font-medium" style="color: var(--chart-3)">Plugin 插件</td>
+              <td class="py-2 pr-3">启动 activate / 手动 /plugin</td>
+              <td class="py-2 pr-3 font-mono">&lt;plugin&gt;__&lt;name&gt;</td>
+              <td class="py-2 pr-3">false（可自行设为 true）</td>
+              <td class="py-2 text-[var(--muted-foreground)]">supabase__list_tables / query / insert</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    // Tool inventory matching 15-sa-plugins
+    const TOOL_GROUPS = {
+      builtinActive: [
+        { name: 'read_file', safe: true },
+        { name: 'write_file', safe: false },
+        { name: 'list_directory', safe: true },
+        { name: 'edit_file', safe: false },
+        { name: 'glob', safe: true },
+        { name: 'grep', safe: true },
+        { name: 'bash', safe: false },
+        { name: 'web_search', safe: true },
+        { name: 'web_fetch', safe: true },
+        { name: 'tool_search', safe: true },
+      ],
+      builtinDefer: [
+        { name: 'start_preview', safe: false },
+      ],
+      modules: [
+        { name: 'memory', safe: false },
+        { name: 'rag_ingest', safe: false },
+        { name: 'rag_search', safe: true },
+        { name: 'load_skill', safe: true },
+      ],
+      mcp: [
+        { name: 'mcp__github__list_issues', safe: true },
+        { name: 'mcp__github__create_issue', safe: false },
+        { name: 'mcp__github__search_code', safe: true },
+      ],
+      plugin: [
+        { name: 'supabase__list_tables', safe: true },
+        { name: 'supabase__query', safe: true },
+        { name: 'supabase__insert', safe: false },
+      ],
+    };
+
+    function getSteps(scenario) {
+      const isDefer = scenario === 'defer';
+      return [
+        {
+          id: 1,
+          short: '1. 内置注册',
+          phase: '阶段 1 · 来源注册',
+          phaseColor: 'var(--chart-1)',
+          title: '同步注册内置工具与能力模块',
+          file: 'src/index.ts:61-80',
+          summary: '程序启动时先创建唯一的 ToolRegistry，把内置工具（allTools + tool_search）以及 Memory、RAG、Skill 四个基础模块同步注册进内存 Map。',
+          points: [
+            'allTools 共 10 个工具，其中只有 start_preview 标了 shouldDefer: true。',
+            'tool_search 是“元工具”，专门负责后续按名字解锁延迟工具。',
+            'SkillLoader 启动时只扫描 .skills/*/SKILL.md 的名称和简介，不注入正文。',
+          ],
+          codeNote: '同步注册到 Map',
+          code: `const registry = new ToolRegistry();
+registry.register(...allTools, createToolSearchTool(registry));
+registry.register(createMemoryTool(memoryStore));
+registry.register(...createRagTools(vectorStore, embedFn));
+registry.register(createSkillTool(skillLoader, activeSkills));`,
+          activeNodes: ['n-builtin', 'n-modules', 'n-registry'],
+          doneNodes: [],
+          activeEdges: [
+            { id: 'e-builtin-reg', color: 'var(--primary)' },
+            { id: 'e-mod-reg', color: 'var(--chart-2)' },
+          ],
+          doneEdges: [],
+          registryState: {
+            active: [...TOOL_GROUPS.builtinActive, ...TOOL_GROUPS.modules],
+            defer: [...TOOL_GROUPS.builtinDefer],
+            disc: [],
+          },
+          tokens: { active: 1180, deferred: 85 },
+          mini: 'tokens',
+        },
+        {
+          id: 2,
+          short: '2. MCP 连接',
+          phase: '阶段 1 · 来源注册',
+          phaseColor: 'var(--warning)',
+          title: '异步连接 MCP Server（强制延迟）',
+          file: 'src/tools/registry.ts:125',
+          summary: 'main() 调用 setupMCP(registry)。若未配置 GITHUB_PERSONAL_ACCESS_TOKEN 会自动降级为 MockMCPClient；握手后拉取工具清单并统一加上前缀与延迟标记。',
+          points: [
+            '先 client.connect() 完成 JSON-RPC 初始化，再 client.listTools()。',
+            '工具名自动加前缀 mcp__<serverName>__<toolName>，防止与本地工具重名。',
+            '强制写入 shouldDefer: true，避免外部几十个工具瞬间撑爆 Prompt。',
+          ],
+          codeNote: '自动前缀 + 延迟',
+          code: `const prefixedName = \`mcp__\${serverName}__\${tool.name}\`;
+this.register({
+  name: prefixedName,
+  description: tool.description,
+  parameters: tool.inputSchema,
+  shouldDefer: true, // ← 默认延迟暴露
+  execute: (input) => toolClient.callTool(originName, input),
+});`,
+          activeNodes: ['n-mcp', 'n-registry'],
+          doneNodes: ['n-builtin', 'n-modules'],
+          activeEdges: [
+            { id: 'e-mcp-reg', color: 'var(--warning)' },
+          ],
+          doneEdges: ['e-builtin-reg', 'e-mod-reg'],
+          registryState: {
+            active: [...TOOL_GROUPS.builtinActive, ...TOOL_GROUPS.modules],
+            defer: [...TOOL_GROUPS.builtinDefer, ...TOOL_GROUPS.mcp],
+            disc: [],
+          },
+          tokens: { active: 1180, deferred: 540 },
+          mini: 'tokens',
+        },
+        {
+          id: 3,
+          short: '3. 插件加载',
+          phase: '阶段 1 · 来源注册',
+          phaseColor: 'var(--chart-3)',
+          title: 'PluginManager 解析配置并激活插件',
+          file: 'src/plugins/manager.ts:17',
+          summary: '遍历 availablePlugins，把配置中的 ${SUPABASE_URL} / ${SUPABASE_KEY} 替换为 .env 环境变量，再调用 activate(api) 注册带命名空间前缀的工具。',
+          points: [
+            '支持命名空间隔离：list_tables → supabase__list_tables。',
+            '当前插件工具未设 shouldDefer，因此直接进入 Active 列表。',
+            '运行时可用 /plugin unload supabase 触发 destroy() 并 unregister() 卸载。',
+          ],
+          codeNote: '环境变量解析 + 前缀注册',
+          code: `const resolvedConfig = this.resolveEnvVars({ ...definition.config });
+await definition.activate({
+  registerTools: (tools) => {
+    for (const tool of tools) {
+      this.registry.register({ ...tool, name: \`\${definition.name}__\${tool.name}\` });
+    }
+  },
+  getConfig: () => resolvedConfig,
+});`,
+          activeNodes: ['n-plugin', 'n-registry'],
+          doneNodes: ['n-builtin', 'n-modules', 'n-mcp'],
+          activeEdges: [
+            { id: 'e-plugin-reg', color: 'var(--chart-3)' },
+          ],
+          doneEdges: ['e-builtin-reg', 'e-mod-reg', 'e-mcp-reg'],
+          registryState: {
+            active: [...TOOL_GROUPS.builtinActive, ...TOOL_GROUPS.modules, ...TOOL_GROUPS.plugin],
+            defer: [...TOOL_GROUPS.builtinDefer, ...TOOL_GROUPS.mcp],
+            disc: [],
+          },
+          tokens: { active: 1460, deferred: 540 },
+          mini: 'tokens',
+        },
+        {
+          id: 4,
+          short: '4. Prompt 组装',
+          phase: '阶段 2 · 决策准备',
+          phaseColor: 'var(--primary)',
+          title: 'PromptBuilder 组装系统提示与延迟摘要',
+          file: 'src/context/prompt-builder.ts',
+          summary: '用户输入问题后，PromptBuilder 按顺序执行 7 个 pipe 拼出 instructions。对于延迟工具，只放入一行“名字 + 提示”，不塞完整参数 Schema。',
+          points: [
+            '7 个 pipe：coreRules → toolGuide → deferredTools → memory → rag → skill → session。',
+            'coreRules 会注入当前 OS（Windows cmd.exe / macOS / Linux）。',
+            '通过延迟摘要，本轮直接省下约 540 tokens 的未用工具 Schema。',
+          ],
+          codeNote: '7-pipe 管道构建',
+          code: `const currentSystem = builder.build({
+  toolCount: registry.getActiveTools().length,
+  deferredToolSummary: registry.getDeferredToolSummary(),
+  sessionMessageCount: messages.length,
+  sessionId: "default",
+});`,
+          activeNodes: ['n-registry', 'n-prompt'],
+          doneNodes: ['n-builtin', 'n-modules', 'n-mcp', 'n-plugin'],
+          activeEdges: [
+            { id: 'e-reg-prompt', color: 'var(--warning)' },
+          ],
+          doneEdges: ['e-builtin-reg', 'e-mod-reg', 'e-mcp-reg', 'e-plugin-reg'],
+          registryState: {
+            active: [...TOOL_GROUPS.builtinActive, ...TOOL_GROUPS.modules, ...TOOL_GROUPS.plugin],
+            defer: [...TOOL_GROUPS.builtinDefer, ...TOOL_GROUPS.mcp],
+            disc: [],
+          },
+          tokens: { active: 1460, deferred: 540 },
+          mini: 'tokens',
+        },
+        {
+          id: 5,
+          short: '5. 导出封装',
+          phase: '阶段 2 · 决策准备',
+          phaseColor: 'var(--primary)',
+          title: '步前防线 & toAISDKFormat() 过滤包装',
+          file: 'src/tools/registry.ts:86',
+          summary: '进入 agentLoop 每一步前，先对历史消息做截断/TTL 修剪；再把 Active 工具转换成 Vercel AI SDK 格式，并给每个 execute 套上“读写锁 + 截断”代理。',
+          points: [
+            'getActiveTools() 自动过滤掉 shouldDefer && !discoveredTools.has(name) 的工具。',
+            'parameters 经 jsonSchema() 包装为 AI SDK 的 inputSchema。',
+            '真实 executeFn 不会直接暴露，外层统一拦截加锁、序列化与截断。',
+          ],
+          codeNote: '过滤 + 代理包装',
+          code: `for (const tool of this.getActiveTools()) {
+  result[tool.name] = {
+    description: tool.description,
+    inputSchema: jsonSchema(tool.parameters),
+    execute: async (input) => {
+      isSafe ? await acquireConcurrent() : await acquireExclusive();
+      try { return truncateResult(await executeFn(input), maxChars); }
+      finally { isSafe ? releaseConcurrent() : releaseExclusive(); }
+    },
+  };
+}`,
+          activeNodes: ['n-registry', 'n-prompt', 'n-sdk'],
+          doneNodes: ['n-builtin', 'n-modules', 'n-mcp', 'n-plugin'],
+          activeEdges: [
+            { id: 'e-reg-sdk', color: 'var(--primary)' },
+            { id: 'e-prompt-sdk', color: 'var(--primary)' },
+          ],
+          doneEdges: ['e-builtin-reg', 'e-mod-reg', 'e-mcp-reg', 'e-plugin-reg', 'e-reg-prompt'],
+          registryState: {
+            active: [...TOOL_GROUPS.builtinActive, ...TOOL_GROUPS.modules, ...TOOL_GROUPS.plugin],
+            defer: [...TOOL_GROUPS.builtinDefer, ...TOOL_GROUPS.mcp],
+            disc: [],
+          },
+          tokens: { active: 1460, deferred: 540 },
+          mini: 'tokens',
+        },
+        {
+          id: 6,
+          short: isDefer ? '6. tool_search 解锁' : '6. LLM 决策',
+          phase: '阶段 2 · 决策准备',
+          phaseColor: isDefer ? 'var(--warning)' : 'var(--primary)',
+          title: isDefer
+            ? 'LLM 先调 tool_search 解锁延迟工具'
+            : 'LLM 流式推理并发出 tool-call',
+          file: isDefer ? 'src/tools/registry.ts:169' : 'src/agent/loop.ts:81',
+          summary: isDefer
+            ? '模型在 Prompt 摘要中看到 mcp__github__list_issues，但手里没有它的完整 Schema，于是先调用 tool_search。searchTools() 把它加入 discoveredTools，下一轮 toAISDKFormat() 就会解锁暴露！'
+            : 'streamText() 把 instructions、messages 和 tools 发给模型。模型决定调用 supabase__list_tables，流中产生 tool-call 事件并经过 loop-detection 防死循环检查。',
+          points: isDefer
+            ? [
+                '调用 tool_search({ query: "mcp__github__list_issues" })。',
+                'registry.discoveredTools.add("mcp__github__list_issues")，该工具从 Deferred 移入 Active。',
+                '同时把完整参数 Schema 返回给模型，下一轮 Step 就能正式调用它。',
+              ]
+            : [
+                'text-delta 事件实时打印给用户；tool-call 事件触发工具执行。',
+                'detect() 检查是否陷入重复调用死循环，必要时注入系统提醒或中止。',
+                '注意：实际执行由 Vercel AI SDK 内部自动回调我们封装的 execute()。',
+              ],
+          codeNote: isDefer ? '动态解锁入 Set' : '流式消费 + 死循环检测',
+          code: isDefer
+            ? `searchTools(query: string) {
+  const tool = this.tools.get(name);
+  if (tool && tool.name !== "tool_search") {
+    results.push(tool);
+    this.discoveredTools.add(tool.name); // ← 下一轮生效
+  }
+  return results;
+}`
+            : `const result = await streamText({ model, instructions, tools, messages });
+for await (const part of result.stream) {
+  if (part.type === "tool-call") {
+    hasToolCall = true;
+    const detection = detect(part.toolName, part.input);
+    recordCall(part.toolName, part.input);
+  }
+}`,
+          activeNodes: isDefer ? ['n-sdk', 'n-llm', 'n-registry'] : ['n-sdk', 'n-llm'],
+          doneNodes: isDefer
+            ? ['n-builtin', 'n-modules', 'n-mcp', 'n-plugin', 'n-prompt']
+            : ['n-builtin', 'n-modules', 'n-mcp', 'n-plugin', 'n-registry', 'n-prompt'],
+          activeEdges: isDefer
+            ? [
+                { id: 'e-sdk-llm', color: 'var(--primary)' },
+                { id: 'e-llm-reg-defer', color: 'var(--warning)' },
+              ]
+            : [
+                { id: 'e-sdk-llm', color: 'var(--primary)' },
+              ],
+          doneEdges: ['e-builtin-reg', 'e-mod-reg', 'e-mcp-reg', 'e-plugin-reg', 'e-reg-prompt', 'e-reg-sdk', 'e-prompt-sdk'],
+          registryState: isDefer
+            ? {
+                active: [...TOOL_GROUPS.builtinActive, ...TOOL_GROUPS.modules, ...TOOL_GROUPS.plugin, TOOL_GROUPS.mcp[0]],
+                defer: [...TOOL_GROUPS.builtinDefer, TOOL_GROUPS.mcp[1], TOOL_GROUPS.mcp[2]],
+                disc: ['mcp__github__list_issues'],
+              }
+            : {
+                active: [...TOOL_GROUPS.builtinActive, ...TOOL_GROUPS.modules, ...TOOL_GROUPS.plugin],
+                defer: [...TOOL_GROUPS.builtinDefer, ...TOOL_GROUPS.mcp],
+                disc: [],
+              },
+          tokens: isDefer ? { active: 1620, deferred: 380 } : { active: 1460, deferred: 540 },
+          mini: 'tokens',
+          llmSub1: isDefer ? 'call: tool_search' : 'call: supabase__list_tables',
+          showDeferLabel: isDefer,
+        },
+        {
+          id: 7,
+          short: '7. 读写锁',
+          phase: '阶段 3 · 执行与回流',
+          phaseColor: 'var(--primary)',
+          title: '读写锁并发调度（防写冲突）',
+          file: 'src/tools/registry.ts:53',
+          summary: '当模型同一轮并发调用多个工具时，ToolRegistry 用 exclusiveLock、concurrentCount 和 waitQueue 实现读写锁：多个只读工具可同时跑，写工具必须独占。',
+          points: [
+            'isConcurrencySafe: true（如 read_file、supabase__query）→ 共享锁，可并行。',
+            'isConcurrencySafe: false（如 write_file、bash、supabase__insert）→ 独占锁，等共享锁归零。',
+            '任意锁释放后调用 drainQueue() 唤醒等待队列重新抢锁。',
+          ],
+          codeNote: '共享锁 vs 独占锁',
+          code: `private async acquireConcurrent() {
+  while (this.exclusiveLock) await new Promise(r => this.waitQueue.push(r));
+  this.concurrentCount++;
+}
+private async acquireExclusive() {
+  while (this.exclusiveLock || this.concurrentCount > 0)
+    await new Promise(r => this.waitQueue.push(r));
+  this.exclusiveLock = true;
+}`,
+          activeNodes: ['n-llm', 'n-lock'],
+          doneNodes: ['n-builtin', 'n-modules', 'n-mcp', 'n-plugin', 'n-registry', 'n-prompt', 'n-sdk'],
+          activeEdges: [
+            { id: 'e-llm-lock', color: 'var(--primary)' },
+          ],
+          doneEdges: ['e-builtin-reg', 'e-mod-reg', 'e-mcp-reg', 'e-plugin-reg', 'e-reg-prompt', 'e-reg-sdk', 'e-prompt-sdk', 'e-sdk-llm'],
+          registryState: isDefer
+            ? {
+                active: [...TOOL_GROUPS.builtinActive, ...TOOL_GROUPS.modules, ...TOOL_GROUPS.plugin, TOOL_GROUPS.mcp[0]],
+                defer: [...TOOL_GROUPS.builtinDefer, TOOL_GROUPS.mcp[1], TOOL_GROUPS.mcp[2]],
+                disc: ['mcp__github__list_issues'],
+              }
+            : {
+                active: [...TOOL_GROUPS.builtinActive, ...TOOL_GROUPS.modules, ...TOOL_GROUPS.plugin],
+                defer: [...TOOL_GROUPS.builtinDefer, ...TOOL_GROUPS.mcp],
+                disc: [],
+              },
+          mini: 'rwlock',
+        },
+        {
+          id: 8,
+          short: '8. 执行与截断',
+          phase: '阶段 3 · 执行与回流',
+          phaseColor: 'var(--success)',
+          title: '调用真实目标 & Head/Tail 60/40 截断',
+          file: isDefer ? 'src/tools/mcp-sdk-client.ts' : 'src/plugins/supabase-plugin.ts',
+          summary: isDefer
+            ? '通过 MCP stdio/JSON-RPC 调用 GitHub Server 的 list_issues；结果回到外层代理后，若超过 maxResultChars（默认 3000），按前 60% + 后 40% 截断，并在 finally 中释放锁。'
+            : 'supabase__list_tables 通过原生 fetch 请求 Kong API 网关的 GET /rest/v1/（携带 apikey 与 Bearer），提取表名 ["posts","users"]；若结果过长则按 60/40 截断并在 finally 释放锁。',
+          points: [
+            isDefer
+              ? '请求链路：execute → client.callTool("list_issues") → MCP 子进程。'
+              : '请求链路：execute → fetch("/rest/v1/") → Kong (54321) → PostgREST → Postgres (54322)。',
+            'Head 60% + Tail 40% 既保留开头结构/报错，又保留结尾汇总。',
+            '无论成功还是抛错，finally 都会 release 锁，避免死锁。',
+          ],
+          codeNote: '60/40 截断保护',
+          code: `export function truncateResult(text: string, maxChars = 3000) {
+  if (text.length <= maxChars) return text;
+  const headSize = Math.floor(maxChars * 0.6);
+  const tailSize = maxChars - headSize;
+  const dropped = text.length - headSize - tailSize;
+  return \`\${text.slice(0, headSize)}\\n... [省略 \${dropped} 字符] ...\\n\${text.slice(-tailSize)}\`;
+}`,
+          activeNodes: ['n-lock', 'n-exec', 'n-trunc'],
+          doneNodes: ['n-builtin', 'n-modules', 'n-mcp', 'n-plugin', 'n-registry', 'n-prompt', 'n-sdk', 'n-llm'],
+          activeEdges: [
+            { id: 'e-lock-exec', color: 'var(--primary)' },
+            { id: 'e-exec-trunc', color: 'var(--success)' },
+          ],
+          doneEdges: ['e-builtin-reg', 'e-mod-reg', 'e-mcp-reg', 'e-plugin-reg', 'e-reg-prompt', 'e-reg-sdk', 'e-prompt-sdk', 'e-sdk-llm', 'e-llm-lock'],
+          registryState: isDefer
+            ? {
+                active: [...TOOL_GROUPS.builtinActive, ...TOOL_GROUPS.modules, ...TOOL_GROUPS.plugin, TOOL_GROUPS.mcp[0]],
+                defer: [...TOOL_GROUPS.builtinDefer, TOOL_GROUPS.mcp[1], TOOL_GROUPS.mcp[2]],
+                disc: ['mcp__github__list_issues'],
+              }
+            : {
+                active: [...TOOL_GROUPS.builtinActive, ...TOOL_GROUPS.modules, ...TOOL_GROUPS.plugin],
+                defer: [...TOOL_GROUPS.builtinDefer, ...TOOL_GROUPS.mcp],
+                disc: [],
+              },
+          execTarget: isDefer ? 'MCP → GitHub API' : 'HTTP → Supabase /rest/v1/',
+          mini: 'trunc',
+        },
+        {
+          id: 9,
+          short: '9. 回流闭环',
+          phase: '阶段 3 · 执行与回流',
+          phaseColor: 'var(--success)',
+          title: '结果写回循环、落盘与插件卸载',
+          file: 'src/agent/loop.ts:123',
+          summary: 'tool-result 写回 messages 并记录到 loop-detection。只要本步触发过工具调用，就自动回到 Step N+1 让 LLM 综合结果继续回答；否则结束循环、落盘并执行回后上下文治理。',
+          points: [
+            'hasToolCall === true → 回到步骤 5（最多 30 步），让模型看到结果后继续决策。',
+            '无工具调用 → 输出最终答复 → store.appendAll() 写入 .sessions/default.jsonl。',
+            'runPostTurn() 执行截断/TTL/Microcompact/LLM 摘要；退出时 closeAllMCP() 清理子进程。',
+          ],
+          codeNote: '循环终止与收尾',
+          code: `// loop.ts
+if (!hasToolCall || shouldBreak) break;
+// index.ts
+store.appendAll(messages.slice(beforeLen));
+await runPostTurn(); // 四级上下文治理
+// 退出时：await registry.closeAllMCP();`,
+          activeNodes: ['n-trunc', 'n-llm'],
+          doneNodes: ['n-builtin', 'n-modules', 'n-mcp', 'n-plugin', 'n-registry', 'n-prompt', 'n-sdk', 'n-lock', 'n-exec'],
+          activeEdges: [
+            { id: 'e-trunc-loop', color: 'var(--success)' },
+          ],
+          doneEdges: ['e-builtin-reg', 'e-mod-reg', 'e-mcp-reg', 'e-plugin-reg', 'e-reg-prompt', 'e-reg-sdk', 'e-prompt-sdk', 'e-sdk-llm', 'e-llm-lock', 'e-lock-exec', 'e-exec-trunc'],
+          registryState: isDefer
+            ? {
+                active: [...TOOL_GROUPS.builtinActive, ...TOOL_GROUPS.modules, ...TOOL_GROUPS.plugin, TOOL_GROUPS.mcp[0]],
+                defer: [...TOOL_GROUPS.builtinDefer, TOOL_GROUPS.mcp[1], TOOL_GROUPS.mcp[2]],
+                disc: ['mcp__github__list_issues'],
+              }
+            : {
+                active: [...TOOL_GROUPS.builtinActive, ...TOOL_GROUPS.modules, ...TOOL_GROUPS.plugin],
+                defer: [...TOOL_GROUPS.builtinDefer, ...TOOL_GROUPS.mcp],
+                disc: [],
+              },
+          showLoopLabel: true,
+          llmSub1: '汇总输出 / 下一轮',
+          mini: 'summary',
+        },
+      ];
+    }
+
+    // State
+    let scenario = 'direct';
+    let currentIdx = 0;
+    let isPlaying = false;
+    let playTimer = null;
+    let packetRaf = null;
+    let rwTimer = null;
+    let rwTick = 0;
+
+    // DOM refs
+    const timelineEl = document.getElementById('timeline');
+    const btnPrev = document.getElementById('btn-prev');
+    const btnNext = document.getElementById('btn-next');
+    const btnPlay = document.getElementById('btn-play');
+    const btnReset = document.getElementById('btn-reset');
+    const selSpeed = document.getElementById('sel-speed');
+    const stepCounter = document.getElementById('step-counter');
+    const scenDirect = document.getElementById('scen-direct');
+    const scenDefer = document.getElementById('scen-defer');
+    const packetsLayer = document.getElementById('packets-layer');
+    const miniStage = document.getElementById('mini-stage');
+
+    const ALL_NODES = ['n-builtin','n-modules','n-mcp','n-plugin','n-registry','n-prompt','n-sdk','n-llm','n-lock','n-exec','n-trunc'];
+    const ALL_EDGES = ['e-builtin-reg','e-mod-reg','e-mcp-reg','e-plugin-reg','e-reg-prompt','e-reg-sdk','e-prompt-sdk','e-sdk-llm','e-llm-reg-defer','e-llm-lock','e-lock-exec','e-exec-trunc','e-trunc-loop'];
+
+    function markerForColor(color) {
+      if (color.includes('warning')) return 'url(#arrow-warning)';
+      if (color.includes('success')) return 'url(#arrow-success)';
+      return 'url(#arrow-primary)';
+    }
+
+    function updateScenarioButtons() {
+      const activeCls = 'bg-[var(--primary)] text-[var(--primary-foreground)]';
+      const idleCls = 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]';
+      scenDirect.className = `text-xs px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer ${scenario === 'direct' ? activeCls : idleCls}`;
+      scenDefer.className = `text-xs px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer ${scenario === 'defer' ? activeCls : idleCls}`;
+    }
+
+    function renderTimeline(steps) {
+      timelineEl.innerHTML = '';
+      steps.forEach((s, i) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const isCur = i === currentIdx;
+        const isPast = i < currentIdx;
+        btn.className = [
+          'text-xs px-2.5 py-1.5 rounded-lg whitespace-nowrap border transition-colors cursor-pointer shrink-0',
+          isCur
+            ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-semibold'
+            : isPast
+              ? 'bg-[var(--content)] text-[var(--foreground)] border-[var(--success)]'
+              : 'bg-[var(--content)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]',
+        ].join(' ');
+        btn.textContent = s.short;
+        btn.addEventListener('click', () => {
+          stopPlay();
+          currentIdx = i;
+          render();
+        });
+        timelineEl.appendChild(btn);
+      });
+    }
+
+    function animatePackets(activeEdges) {
+      if (packetRaf) cancelAnimationFrame(packetRaf);
+      packetsLayer.innerHTML = '';
+      if (!activeEdges.length) return;
+
+      const items = activeEdges.map((edge, idx) => {
+        const path = document.getElementById(edge.id);
+        const len = path ? path.getTotalLength() : 0;
+        const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        dot.setAttribute('r', '5');
+        dot.setAttribute('fill', edge.color);
+        dot.setAttribute('stroke', 'var(--card)');
+        dot.setAttribute('stroke-width', '2');
+        packetsLayer.appendChild(dot);
+        return { path, len, dot, offset: idx * 0.25 };
+      });
+
+      const duration = 1250;
+      const start = performance.now();
+      function tick(now) {
+        const base = ((now - start) % duration) / duration;
+        for (const it of items) {
+          if (!it.path || it.len === 0) continue;
+          const t = (base + it.offset) % 1;
+          const pt = it.path.getPointAtLength(t * it.len);
+          it.dot.setAttribute('cx', pt.x.toFixed(1));
+          it.dot.setAttribute('cy', pt.y.toFixed(1));
+        }
+        packetRaf = requestAnimationFrame(tick);
+      }
+      packetRaf = requestAnimationFrame(tick);
+    }
+
+    function renderMiniStage(step) {
+      if (rwTimer) { clearInterval(rwTimer); rwTimer = null; }
+
+      if (step.mini === 'tokens') {
+        const { active, deferred } = step.tokens;
+        const total = active + deferred || 1;
+        const aPct = Math.round((active / total) * 100);
+        const dPct = 100 - aPct;
+        miniStage.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="font-semibold text-[var(--foreground)]">Schema Token 占用估算（countTokenEstimate）</span>
+            <span class="font-mono text-[var(--muted-foreground)]">总计 ~${total} tokens（已省 <strong style="color: var(--success)">${deferred}</strong> tokens）</span>
+          </div>
+          <div class="w-full h-3.5 rounded-full bg-[var(--card)] border border-[var(--border)] overflow-hidden flex">
+            <div class="bar-fill h-full" style="width:${aPct}%; background: var(--primary)" title="Active"></div>
+            <div class="bar-fill h-full" style="width:${dPct}%; background: var(--warning)" title="Deferred"></div>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+            <span style="color: var(--primary)">■ Active（每轮发送）: ~${active} (${aPct}%)</span>
+            <span style="color: var(--warning)">■ Deferred（暂不发送）: ~${deferred} (${dPct}%)</span>
+          </div>
+        `;
+      } else if (step.mini === 'rwlock') {
+        rwTick = 0;
+        const drawRW = () => {
+          const frames = [
+            {
+              label: '时刻 T1：2 个只读工具并发进入（共享锁 concurrentCount = 2），写工具排队',
+              running: [
+                { name: 'read_file (共享)', color: 'var(--success)' },
+                { name: 'supabase__query (共享)', color: 'var(--success)' },
+              ],
+              waiting: [{ name: 'supabase__insert (独占等待)', color: 'var(--warning)' }],
+              lock: 'shared (2)',
+            },
+            {
+              label: '时刻 T2：只读工具陆续释放（concurrentCount = 1），写工具继续等待',
+              running: [{ name: 'supabase__query (共享)', color: 'var(--success)' }],
+              waiting: [{ name: 'supabase__insert (独占等待)', color: 'var(--warning)' }],
+              lock: 'shared (1)',
+            },
+            {
+              label: '时刻 T3：共享锁归零 → drainQueue() 唤醒，写工具独占执行（exclusiveLock = true）',
+              running: [{ name: 'supabase__insert (独占)', color: 'var(--error)' }],
+              waiting: [{ name: 'read_file #2 (等待释放)', color: 'var(--warning)' }],
+              lock: 'exclusive',
+            },
+          ];
+          const f = frames[rwTick % frames.length];
+          miniStage.innerHTML = `
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span class="font-semibold text-[var(--foreground)]">读写锁动态演示</span>
+              <span class="font-mono px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)]">lock: ${f.lock}</span>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)]">${f.label}</p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+              <div class="p-2 rounded-lg bg-[var(--card)] border border-[var(--border)] space-y-1.5">
+                <div class="font-medium text-[var(--muted-foreground)]">执行中 (Running)</div>
+                <div class="flex flex-wrap gap-1.5">
+                  ${f.running.map(r => `<span class="chip-enter font-mono px-2 py-1 rounded border" style="border-color:${r.color}; color:${r.color}">${r.name}</span>`).join('')}
+                </div>
+              </div>
+              <div class="p-2 rounded-lg bg-[var(--card)] border border-[var(--border)] space-y-1.5">
+                <div class="font-medium text-[var(--muted-foreground)]">waitQueue 等待队列</div>
+                <div class="flex flex-wrap gap-1.5">
+                  ${f.waiting.map(w => `<span class="chip-enter font-mono px-2 py-1 rounded border" style="border-color:${w.color}; color:${w.color}">${w.name}</span>`).join('')}
+                </div>
+              </div>
+            </div>
+          `;
+          rwTick++;
+        };
+        drawRW();
+        rwTimer = setInterval(drawRW, 1900);
+      } else if (step.mini === 'trunc') {
+        miniStage.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="font-semibold text-[var(--foreground)]">truncateResult 截断示意（假设返回 8,000 字符，上限 3,000）</span>
+            <span class="font-mono text-[var(--muted-foreground)]">保留 3,000 / 省略 5,000</span>
+          </div>
+          <div class="w-full h-5 rounded-lg bg-[var(--card)] border border-[var(--border)] overflow-hidden flex text-xs font-mono">
+            <div class="trunc-seg h-full flex items-center justify-center text-[var(--primary-foreground)]" style="width:36%; background: var(--primary)">Head 60%</div>
+            <div class="trunc-seg h-full flex items-center justify-center text-[var(--muted-foreground)] border-x border-dashed border-[var(--border)]" style="width:40%; background: var(--sidebar)">... 省略 5000 字 ...</div>
+            <div class="trunc-seg h-full flex items-center justify-center text-[var(--primary-foreground)]" style="width:24%; background: var(--success)">Tail 40%</div>
+          </div>
+        `;
+      } else {
+        miniStage.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="font-semibold text-[var(--success)]">✓ 一次完整工具调用闭环完成</span>
+            <span class="text-[var(--muted-foreground)]">可切换右上角「场景 A / B」对比延迟工具解锁流程</span>
+          </div>
+          <div class="grid grid-cols-3 gap-2 text-xs text-center">
+            <div class="p-2 rounded-lg bg-[var(--card)] border border-[var(--border)]">
+              <div class="font-mono font-semibold text-[var(--foreground)]">MAX_STEPS = 30</div>
+              <div class="text-[var(--muted-foreground)]">单轮最大步数</div>
+            </div>
+            <div class="p-2 rounded-lg bg-[var(--card)] border border-[var(--border)]">
+              <div class="font-mono font-semibold text-[var(--foreground)]">.sessions/*.jsonl</div>
+              <div class="text-[var(--muted-foreground)]">增量持久化</div>
+            </div>
+            <div class="p-2 rounded-lg bg-[var(--card)] border border-[var(--border)]">
+              <div class="font-mono font-semibold text-[var(--foreground)]">runPostTurn()</div>
+              <div class="text-[var(--muted-foreground)]">四级上下文治理</div>
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    function renderChip(name, kind, isNew) {
+      const span = document.createElement('span');
+      const color = kind === 'active' ? 'var(--success)' : kind === 'defer' ? 'var(--warning)' : 'var(--primary)';
+      span.className = `text-xs font-mono px-2 py-0.5 rounded-md border bg-[var(--content)] ${isNew ? 'chip-enter' : ''}`;
+      span.style.borderColor = color;
+      span.style.color = 'var(--foreground)';
+      span.textContent = name;
+      return span;
+    }
+
+    function render() {
+      const steps = getSteps(scenario);
+      const step = steps[currentIdx];
+
+      updateScenarioButtons();
+      renderTimeline(steps);
+
+      btnPrev.disabled = currentIdx === 0;
+      btnNext.disabled = currentIdx === steps.length - 1;
+      stepCounter.textContent = `${currentIdx + 1} / ${steps.length}`;
+
+      // Phase badge
+      const badge = document.getElementById('phase-badge');
+      badge.textContent = step.phase;
+      badge.style.borderColor = step.phaseColor;
+      badge.style.color = step.phaseColor;
+
+      // Update SVG nodes
+      ALL_NODES.forEach((id) => {
+        const el = document.getElementById(id);
+        const ring = el.querySelector('.pulse-ring');
+        el.classList.remove('node-active', 'node-done', 'node-dim');
+        ring.classList.remove('node-pulse');
+        ring.setAttribute('opacity', '0');
+
+        if (step.activeNodes.includes(id)) {
+          el.classList.add('node-active');
+          ring.classList.add('node-pulse');
+          ring.setAttribute('opacity', '0.7');
+        } else if (step.doneNodes.includes(id)) {
+          el.classList.add('node-done');
+        } else {
+          el.classList.add('node-dim');
+        }
+      });
+
+      // Update SVG edges
+      const activeEdgeMap = new Map(step.activeEdges.map((e) => [e.id, e.color]));
+      ALL_EDGES.forEach((id) => {
+        const el = document.getElementById(id);
+        el.classList.remove('edge-active', 'edge-done');
+        if (activeEdgeMap.has(id)) {
+          const c = activeEdgeMap.get(id);
+          el.classList.add('edge-active');
+          el.setAttribute('stroke', c);
+          el.setAttribute('marker-end', markerForColor(c));
+        } else if (step.doneEdges.includes(id)) {
+          el.classList.add('edge-done');
+          el.setAttribute('stroke', 'var(--muted-foreground)');
+          el.setAttribute('marker-end', 'url(#arrow-muted)');
+        } else {
+          el.setAttribute('stroke', 'var(--muted-foreground)');
+          el.setAttribute('marker-end', 'url(#arrow-muted)');
+        }
+      });
+
+      document.getElementById('lbl-defer').setAttribute('opacity', step.showDeferLabel ? '1' : '0');
+      document.getElementById('lbl-loop').setAttribute('opacity', step.showLoopLabel ? '1' : '0');
+      document.getElementById('llm-sub1').textContent = step.llmSub1 || '流式推理决策';
+      document.getElementById('exec-target-txt').textContent = step.execTarget || 'FS / Shell / HTTP';
+
+      // Registry counts inside SVG
+      const { active, defer, disc } = step.registryState;
+      document.getElementById('reg-count-txt').textContent = `tools: ${active.length + defer.length} 个`;
+      document.getElementById('reg-active-txt').textContent = `active: ${active.length} 个`;
+      document.getElementById('reg-defer-txt').textContent = `deferred: ${defer.length} 个`;
+
+      animatePackets(step.activeEdges);
+      renderMiniStage(step);
+
+      // Explanation panel
+      document.getElementById('exp-kicker').textContent = `STEP ${step.id} · ${step.phase}`;
+      document.getElementById('exp-title').textContent = step.title;
+      document.getElementById('exp-file').textContent = step.file;
+      document.getElementById('exp-summary').textContent = step.summary;
+      document.getElementById('exp-points').innerHTML = step.points.map((p) => `<li>${p}</li>`).join('');
+      document.getElementById('exp-code-note').textContent = step.codeNote;
+      document.getElementById('exp-code').textContent = step.code;
+
+      // Live Registry Inspector
+      document.getElementById('inspector-stats').textContent = `total: ${active.length + defer.length}`;
+      document.getElementById('cnt-active').textContent = String(active.length);
+      document.getElementById('cnt-defer').textContent = String(defer.length);
+      document.getElementById('cnt-disc').textContent = String(disc.length);
+
+      const listActive = document.getElementById('list-active');
+      const listDefer = document.getElementById('list-defer');
+      const listDisc = document.getElementById('list-disc');
+      listActive.innerHTML = '';
+      listDefer.innerHTML = '';
+      listDisc.innerHTML = '';
+
+      active.forEach((t) => listActive.appendChild(renderChip(t.name, 'active', disc.includes(t.name) && step.id === 6)));
+      defer.forEach((t) => listDefer.appendChild(renderChip(t.name, 'defer', step.id === 2 && t.name.startsWith('mcp__'))));
+      if (disc.length === 0) {
+        const empty = document.createElement('span');
+        empty.className = 'text-xs text-[var(--muted-foreground)]';
+        empty.textContent = '（空）';
+        listDisc.appendChild(empty);
+      } else {
+        disc.forEach((name) => listDisc.appendChild(renderChip(name, 'disc', step.id === 6)));
+      }
+    }
+
+    function stopPlay() {
+      isPlaying = false;
+      if (playTimer) { clearInterval(playTimer); playTimer = null; }
+      btnPlay.textContent = '▶ 自动播放';
+    }
+
+    function startPlay() {
+      const steps = getSteps(scenario);
+      if (currentIdx >= steps.length - 1) currentIdx = 0;
+      isPlaying = true;
+      btnPlay.textContent = '⏸ 暂停';
+      render();
+      playTimer = setInterval(() => {
+        const total = getSteps(scenario).length;
+        if (currentIdx < total - 1) {
+          currentIdx++;
+          render();
+        } else {
+          stopPlay();
+        }
+      }, Number(selSpeed.value));
+    }
+
+    btnPrev.addEventListener('click', () => {
+      if (currentIdx > 0) { stopPlay(); currentIdx--; render(); }
+    });
+    btnNext.addEventListener('click', () => {
+      if (currentIdx < getSteps(scenario).length - 1) { stopPlay(); currentIdx++; render(); }
+    });
+    btnPlay.addEventListener('click', () => (isPlaying ? stopPlay() : startPlay()));
+    btnReset.addEventListener('click', () => { stopPlay(); currentIdx = 0; render(); });
+    selSpeed.addEventListener('change', () => {
+      if (isPlaying) { stopPlay(); startPlay(); }
+    });
+    scenDirect.addEventListener('click', () => {
+      if (scenario !== 'direct') { scenario = 'direct'; render(); }
+    });
+    scenDefer.addEventListener('click', () => {
+      if (scenario !== 'defer') { scenario = 'defer'; render(); }
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+      if (e.key === 'ArrowRight') { btnNext.click(); }
+      else if (e.key === 'ArrowLeft') { btnPrev.click(); }
+      else if (e.key === ' ') { e.preventDefault(); btnPlay.click(); }
+    });
+
+    // Click SVG nodes to jump to related step
+    const NODE_STEP_MAP = {
+      'n-builtin': 0, 'n-modules': 0, 'n-mcp': 1, 'n-plugin': 2,
+      'n-registry': 2, 'n-prompt': 3, 'n-sdk': 4, 'n-llm': 5,
+      'n-lock': 6, 'n-exec': 7, 'n-trunc': 8,
+    };
+    Object.entries(NODE_STEP_MAP).forEach(([id, idx]) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.style.cursor = 'pointer';
+      el.addEventListener('click', () => {
+        stopPlay();
+        currentIdx = idx;
+        render();
+      });
+    });
+
+    // Re-render cleanly on theme change
+    window.addEventListener('themechange', render);
+
+    render();
+  </script>
+</body>
+</html>
