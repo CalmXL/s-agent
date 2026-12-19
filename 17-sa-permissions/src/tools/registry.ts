@@ -1,6 +1,7 @@
 import { jsonSchema } from "ai";
 import { MCPClient, MockMCPClient } from "./mcp-client";
 import { SDKMCPClient } from "./mcp-sdk-client";
+import { canUseTool, Role } from "../security/roles";
 
 type AnyMCPClient = MCPClient | MockMCPClient | SDKMCPClient;
 
@@ -12,6 +13,7 @@ export interface ToolDefinition {
   isReadOnly?: boolean;
   maxResultChars?: number;
   execute: (input: any) => Promise<unknown>;
+  profile?: string[];
   // 是否延迟加载
   shouldDefer?: boolean;
   // 搜索提示词
@@ -29,7 +31,9 @@ export class ToolRegistry {
   private concurrentCount = 0; // 当前共享锁持有数
   private waitQueue: Array<() => void> = []; // 阻塞等待中的 resolve 函数
 
+  private activeProfile: string = "full";
   private discoveredTools = new Set<string>();
+  private currentRole: Role = "owner";
 
   register(...tools: ToolDefinition[]): void {
     for (const tool of tools) {
@@ -93,10 +97,16 @@ export class ToolRegistry {
       const isSafe = tool.isConcurrencySafe === true;
       const registry = this;
 
+      const toolName = tool.name;
+
       result[tool.name] = {
         description: tool.description,
         inputSchema: jsonSchema(tool.parameters as any),
         execute: async (input: any) => {
+          // 风险检测
+          if (toolName) {
+          }
+
           if (isSafe) {
             await registry.acquireConcurrent();
           } else {
@@ -166,6 +176,22 @@ export class ToolRegistry {
     this.mcpClients = [];
   }
 
+  setProfile(profile: string): void {
+    this.activeProfile = profile;
+  }
+
+  getProfile(): string {
+    return this.activeProfile;
+  }
+
+  setRole(role: Role): void {
+    this.currentRole = role;
+  }
+
+  getRole(): Role {
+    return this.currentRole;
+  }
+
   searchTools(query: string): ToolDefinition[] {
     const q = query.trim();
     const results: ToolDefinition[] = [];
@@ -191,7 +217,15 @@ export class ToolRegistry {
 
   getActiveTools(): ToolDefinition[] {
     return this.getAll().filter((tool) => {
+      if (tool.profile && !tool.profile.includes(this.activeProfile)) {
+        return false;
+      }
+
       if (tool.shouldDefer && !this.discoveredTools.has(tool.name)) {
+        return false;
+      }
+
+      if (!canUseTool(this.currentRole, tool.name)) {
         return false;
       }
 
