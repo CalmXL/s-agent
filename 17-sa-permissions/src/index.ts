@@ -9,6 +9,7 @@ import { dreamCommands } from "./commands/dream.js";
 import { CommandContext, createDispatcher } from "./commands/index.js";
 import { memoryCommands } from "./commands/memory.js";
 import { ragCommands } from "./commands/rag.js";
+import { createSecurityCommands } from "./commands/security.js";
 import { createSkillCommands } from "./commands/skill.js";
 import {
   DEFAULT_COMPACTION_CONFIG,
@@ -44,6 +45,7 @@ import { PluginManager } from "./plugins/manager.js";
 import { PluginDefinition } from "./plugins/type.js";
 import { supabasePlugin } from "./plugins/supabase-plugin.js";
 import { createPluginCommands } from "./commands/plugins.js";
+import { HookPipeline } from "./security/hook.js";
 
 const budget: BudgetState = { used: 0, limit: 320000 };
 const tracker = new UsageTracker(".usage/today.jsonl");
@@ -85,6 +87,32 @@ const availablePlugins = new Map<string, PluginDefinition>([
   ["supabase", supabasePlugin],
 ]);
 
+// hookPipeline
+const hookPipeline = new HookPipeline();
+
+hookPipeline.registerPre('audit-log', (toolName, input) => {
+  if (toolName === 'write_file' || toolName === 'edit_file') {
+    const path = (input as any)?.path || 'unkonwn';
+    console.log(`  [audit] 文件写入操作: ${toolName} → ${path}`);
+  }
+
+  return { action: 'allow' }
+})
+
+// 示例 Post Hook: 给 bash 输出加时间戳
+hookPipeline.registerPost('bash-timestamp', (toolName, _input, output) => {
+  if (toolName === 'bash') {
+    const timestamp = new Date().toISOString();
+    return {
+      action: 'modify',
+      modifiedOutput: `[${timestamp}]\n${output}`,
+    };
+  }
+  return { action: 'allow' };
+});
+
+registry.setHookPipeline(hookPipeline);
+
 // --- Commands ----------------------------------
 const dispatch = createDispatcher([
   ...debugCommands,
@@ -94,6 +122,7 @@ const dispatch = createDispatcher([
   ...dreamCommands,
   ...createSkillCommands(skillLoader, activeSkills),
   ...createPluginCommands(pluginManager, availablePlugins),
+  ...createSecurityCommands(registry, hookPipeline),
 ]);
 
 async function main() {
@@ -210,9 +239,27 @@ async function main() {
       ask();
     });
   }
+  const role = registry.getRole();
+  const toolCount = registry.getActiveTools().length;
+  const hooks = hookPipeline.list();
 
-  console.log('Super Agent v0.17 — Security (type "exit" to quit)');
-  console.log("快捷命令：");
+  console.log('Super Agent v0.17 — Permissions & Hooks (type "exit" to quit)');
+  console.log('快捷命令：');
+  console.log('  /role [角色]      — 查看/切换角色 (owner|collaborator|guest)');
+  console.log('  /hooks            — 查看 Hook 管线');
+  console.log('  /channel          — 查看通道');
+  console.log('  /plugin           — 查看插件');
+  console.log('  /skill            — 查看 skills');
+  console.log('  /memory           — 查看记忆');
+  console.log('');
+  console.log(`  当前角色: ${role}，可用工具: ${toolCount} 个`);
+  console.log(`  Hook: ${hooks.pre.length} 个 pre + ${hooks.post.length} 个 post`);
+  console.log('');
+  console.log('  试试：');
+  console.log('    /role guest        — 切换到 guest，bash 等工具被禁用');
+  console.log('    测试bash           — 执行 echo，会触发 post hook 加时间戳');
+  console.log('    测试危险命令        — 模型尝试 rm -rf，会被 bash classifier 拦截');
+  console.log('');
 
   console.log("");
 
