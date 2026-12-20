@@ -1,0 +1,1307 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Plugin 插件系统详尽梳理图 — 15-sa-plugins</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    /* Standalone theme tokens for direct browser viewing */
+    :root {
+      --background: #f8fafc;
+      --content: #f1f5f9;
+      --card: #ffffff;
+      --sidebar: #e2e8f0;
+      --border: #cbd5e1;
+      --card-border: #e2e8f0;
+      --foreground: #0f172a;
+      --muted-foreground: #475569;
+      --code-foreground: #1e293b;
+      --primary: #2563eb;
+      --primary-foreground: #ffffff;
+      --secondary: #e2e8f0;
+      --secondary-foreground: #1e293b;
+      --success: #16a34a;
+      --warning: #d97706;
+      --error: #dc2626;
+      --chart-1: #2563eb;
+      --chart-2: #0891b2;
+      --chart-3: #7c3aed;
+      --chart-4: #4f46e5;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #0b1120;
+        --content: #111827;
+        --card: #1e293b;
+        --sidebar: #0f172a;
+        --border: #334155;
+        --card-border: #273449;
+        --foreground: #f1f5f9;
+        --muted-foreground: #94a3b8;
+        --code-foreground: #e2e8f0;
+        --primary: #3b82f6;
+        --primary-foreground: #ffffff;
+        --secondary: #334155;
+        --secondary-foreground: #f1f5f9;
+        --success: #22c55e;
+        --warning: #f59e0b;
+        --error: #ef4444;
+        --chart-1: #60a5fa;
+        --chart-2: #22d3ee;
+        --chart-3: #a78bfa;
+        --chart-4: #818cf8;
+      }
+    }
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-size: 14px;
+    }
+    /* Safe SVG animations: NEVER put CSS transform on <g transform="translate(...)"> */
+    .svg-node {
+      transition: opacity 0.3s ease, filter 0.3s ease;
+    }
+    .svg-node > rect.card-bg {
+      transition: stroke 0.25s ease, stroke-width 0.25s ease;
+    }
+    .svg-node.is-dim { opacity: 0.34; }
+    .svg-node.is-done { opacity: 0.92; }
+    .svg-node.is-active {
+      opacity: 1;
+      filter: drop-shadow(0 0 10px color-mix(in srgb, var(--primary) 38%, transparent));
+    }
+    .svg-node.is-active > rect.card-bg {
+      stroke: var(--primary);
+      stroke-width: 2.2;
+    }
+    .svg-node.is-warn > rect.card-bg {
+      stroke: var(--warning);
+      stroke-width: 2.2;
+    }
+    .svg-node.is-danger > rect.card-bg {
+      stroke: var(--error);
+      stroke-width: 2.2;
+    }
+    .pulse-ring {
+      transform-box: fill-box;
+      transform-origin: center;
+      pointer-events: none;
+    }
+    .pulse-ring.on {
+      animation: pulseOut 1.8s ease-out infinite;
+    }
+    @keyframes pulseOut {
+      0% { opacity: 0.72; transform: scale(1); }
+      100% { opacity: 0; transform: scale(1.14); }
+    }
+    .svg-edge {
+      transition: opacity 0.28s ease, stroke-width 0.28s ease;
+      opacity: 0.2;
+    }
+    .svg-edge.is-done { opacity: 0.62; stroke-width: 2; }
+    .svg-edge.is-active {
+      opacity: 1;
+      stroke-width: 2.8;
+      stroke-dasharray: 8 6;
+      animation: dashMove 0.75s linear infinite;
+    }
+    @keyframes dashMove {
+      from { stroke-dashoffset: 28; }
+      to { stroke-dashoffset: 0; }
+    }
+    .pop {
+      animation: popIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    @keyframes popIn {
+      from { opacity: 0; transform: translateY(5px) scale(0.95); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .thin-scroll::-webkit-scrollbar { height: 6px; width: 6px; }
+    .thin-scroll::-webkit-scrollbar-thumb { background: var(--border); border-radius: 999px; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-4">
+
+    <!-- Header -->
+    <header class="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-3 pb-3 border-b border-[var(--border)]">
+      <div class="space-y-1 min-w-0">
+        <div class="flex flex-wrap items-center gap-2">
+          <h1 class="text-lg sm:text-xl font-semibold tracking-tight">Plugin 插件系统详尽梳理图</h1>
+          <span class="text-xs font-mono px-2 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)]">15-sa-plugins</span>
+        </div>
+        <p class="text-xs sm:text-sm text-[var(--muted-foreground)]">
+          围绕 <span class="font-mono">type.ts</span> · <span class="font-mono">manager.ts</span> · <span class="font-mono">supabase-plugin.ts</span> · <span class="font-mono">commands/plugins.ts</span> 的全链路架构、生命周期动画与交互沙箱
+        </p>
+      </div>
+
+      <!-- Main Navigation Tabs -->
+      <nav id="main-tabs" class="flex items-center gap-1 p-1 rounded-xl bg-[var(--card)] border border-[var(--border)] overflow-x-auto thin-scroll shrink-0">
+        <button data-tab="lifecycle" type="button" class="tab-btn text-xs px-3 py-1.5 rounded-lg font-medium whitespace-nowrap cursor-pointer transition-colors">1. 生命周期动画</button>
+        <button data-tab="contracts" type="button" class="tab-btn text-xs px-3 py-1.5 rounded-lg font-medium whitespace-nowrap cursor-pointer transition-colors">2. 契约与权限边界</button>
+        <button data-tab="sandbox" type="button" class="tab-btn text-xs px-3 py-1.5 rounded-lg font-medium whitespace-nowrap cursor-pointer transition-colors">3. 交互终端沙箱</button>
+        <button data-tab="compare" type="button" class="tab-btn text-xs px-3 py-1.5 rounded-lg font-medium whitespace-nowrap cursor-pointer transition-colors">4. 对比与演进细节</button>
+      </nav>
+    </header>
+
+    <!-- ==================== TAB 1: LIFECYCLE ==================== -->
+    <section id="panel-lifecycle" class="space-y-4">
+      <!-- Controls -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="lc-prev" type="button" class="text-xs px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:bg-[var(--secondary)] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">← 上一步</button>
+            <button id="lc-play" type="button" class="text-xs px-3.5 py-1.5 rounded-lg font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer min-w-[88px]">▶ 自动播放</button>
+            <button id="lc-next" type="button" class="text-xs px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:bg-[var(--secondary)] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">下一步 →</button>
+            <button id="lc-reset" type="button" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">↺ 重置</button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-3 text-xs">
+            <label class="flex items-center gap-1.5 text-[var(--muted-foreground)]">
+              运行模式
+              <select id="lc-mode" class="text-xs bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)] rounded-md px-2 py-1 cursor-pointer">
+                <option value="real" selected>Real（已配 .env）</option>
+                <option value="mock">Mock（未配 .env）</option>
+              </select>
+            </label>
+            <label class="flex items-center gap-1.5 text-[var(--muted-foreground)]">
+              速度
+              <select id="lc-speed" class="text-xs bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)] rounded-md px-2 py-1 cursor-pointer">
+                <option value="5000">慢速 (5s)</option>
+                <option value="3400" selected>标准 (3.4s)</option>
+                <option value="2000">快速 (2s)</option>
+              </select>
+            </label>
+            <span id="lc-counter" class="font-mono font-semibold tabular-nums">1 / 7</span>
+          </div>
+        </div>
+        <div id="lc-timeline" class="flex items-center gap-1.5 overflow-x-auto thin-scroll pb-0.5"></div>
+      </div>
+
+      <!-- Main Grid -->
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+        <!-- SVG Lifecycle Diagram -->
+        <div class="xl:col-span-7 bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 sm:p-4 space-y-3 min-w-0">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold">插件生命周期状态机与调用链</h2>
+            <span class="text-xs text-[var(--muted-foreground)]">点击任意节点可直接跳转</span>
+          </div>
+
+          <div class="w-full overflow-x-auto thin-scroll rounded-lg bg-[var(--content)] border border-[var(--card-border)] p-2">
+            <svg viewBox="0 0 820 400" class="w-full min-w-[640px] h-auto block select-none" aria-label="Plugin 生命周期图">
+              <defs>
+                <marker id="m-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" fill="var(--muted-foreground)"/></marker>
+                <marker id="m-primary" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" fill="var(--primary)"/></marker>
+                <marker id="m-success" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" fill="var(--success)"/></marker>
+                <marker id="m-warning" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" fill="var(--warning)"/></marker>
+                <marker id="m-error" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" fill="var(--error)"/></marker>
+              </defs>
+
+              <!-- Swimlane zones -->
+              <rect x="14" y="14" width="212" height="372" rx="12" fill="var(--sidebar)" fill-opacity="0.55" stroke="var(--card-border)" stroke-dasharray="4 4"/>
+              <text x="120" y="36" text-anchor="middle" font-size="12" font-weight="600" fill="var(--muted-foreground)">定义与配置层</text>
+
+              <rect x="244" y="14" width="332" height="372" rx="12" fill="var(--sidebar)" fill-opacity="0.35" stroke="var(--card-border)" stroke-dasharray="4 4"/>
+              <text x="410" y="36" text-anchor="middle" font-size="12" font-weight="600" fill="var(--muted-foreground)">PluginManager 调度层</text>
+
+              <rect x="594" y="14" width="212" height="372" rx="12" fill="var(--sidebar)" fill-opacity="0.55" stroke="var(--card-border)" stroke-dasharray="4 4"/>
+              <text x="700" y="36" text-anchor="middle" font-size="12" font-weight="600" fill="var(--muted-foreground)">运行时与外部目标</text>
+
+              <!-- Edges -->
+              <g fill="none" stroke="var(--muted-foreground)" stroke-width="1.8">
+                <path id="pe-def-cat" class="svg-edge" d="M 120 132 L 120 172" marker-end="url(#m-muted)"/>
+                <path id="pe-cat-env" class="svg-edge" d="M 206 208 C 234 208, 234 98, 266 98" marker-end="url(#m-muted)"/>
+                <path id="pe-dotenv-env" class="svg-edge" d="M 206 318 C 242 318, 234 114, 266 114" marker-end="url(#m-muted)"/>
+                <path id="pe-env-api" class="svg-edge" d="M 410 142 L 410 174" marker-end="url(#m-muted)"/>
+                <path id="pe-api-act" class="svg-edge" d="M 410 248 L 410 282" marker-end="url(#m-muted)"/>
+                <path id="pe-act-reg" class="svg-edge" d="M 554 316 C 584 316, 582 106, 616 106" marker-end="url(#m-muted)"/>
+                <path id="pe-reg-run" class="svg-edge" d="M 700 148 L 700 186" marker-end="url(#m-muted)"/>
+                <path id="pe-unload" class="svg-edge" d="M 554 334 C 586 334, 586 320, 616 320" marker-end="url(#m-muted)"/>
+                <path id="pe-unreg" class="svg-edge" d="M 700 284 L 700 258" marker-end="url(#m-muted)"/>
+              </g>
+
+              <!-- Nodes (Left column) -->
+              <g id="pn-def" class="svg-node" transform="translate(34, 62)" style="cursor:pointer">
+                <rect class="pulse-ring" width="172" height="70" rx="10" fill="none" stroke="var(--primary)" stroke-width="2" opacity="0"/>
+                <rect class="card-bg" width="172" height="70" rx="10" fill="var(--card)" stroke="var(--border)" stroke-width="1.6"/>
+                <text x="12" y="25" font-size="12" font-weight="700" fill="var(--chart-1)">1. PluginDefinition</text>
+                <text x="12" y="43" font-size="12" fill="var(--foreground)">name / version / config</text>
+                <text x="12" y="60" font-size="12" fill="var(--muted-foreground)">activate() / destroy?()</text>
+              </g>
+
+              <g id="pn-cat" class="svg-node" transform="translate(34, 172)" style="cursor:pointer">
+                <rect class="pulse-ring" width="172" height="72" rx="10" fill="none" stroke="var(--primary)" stroke-width="2" opacity="0"/>
+                <rect class="card-bg" width="172" height="72" rx="10" fill="var(--card)" stroke="var(--border)" stroke-width="1.6"/>
+                <text x="12" y="25" font-size="12" font-weight="700" fill="var(--chart-2)">2. availablePlugins</text>
+                <text x="12" y="43" font-size="12" fill="var(--foreground)">Map&lt;string, Def&gt;</text>
+                <text x="12" y="60" font-size="12" fill="var(--muted-foreground)">index.ts 静态登记</text>
+              </g>
+
+              <g id="pn-dotenv" class="svg-node" transform="translate(34, 282)" style="cursor:pointer">
+                <rect class="pulse-ring" width="172" height="72" rx="10" fill="none" stroke="var(--warning)" stroke-width="2" opacity="0"/>
+                <rect class="card-bg" width="172" height="72" rx="10" fill="var(--card)" stroke="var(--border)" stroke-width="1.6"/>
+                <text x="12" y="25" font-size="12" font-weight="700" fill="var(--warning)">.env / process.env</text>
+                <text id="pn-env-l1" x="12" y="43" font-size="12" fill="var(--foreground)">SUPABASE_URL = ✓</text>
+                <text id="pn-env-l2" x="12" y="60" font-size="12" fill="var(--foreground)">SUPABASE_KEY = ✓</text>
+              </g>
+
+              <!-- Nodes (Center column: PluginManager) -->
+              <g id="pn-env" class="svg-node" transform="translate(266, 62)" style="cursor:pointer">
+                <rect class="pulse-ring" width="288" height="80" rx="12" fill="none" stroke="var(--primary)" stroke-width="2" opacity="0"/>
+                <rect class="card-bg" width="288" height="80" rx="12" fill="var(--card)" stroke="var(--border)" stroke-width="1.6"/>
+                <text x="144" y="26" text-anchor="middle" font-size="13" font-weight="700" fill="var(--foreground)">3. 重入校验 &amp; resolveEnvVars()</text>
+                <text x="144" y="47" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">if (plugins.has(name)) throw Error</text>
+                <text x="144" y="66" text-anchor="middle" font-size="12" fill="var(--primary)">"${KEY}" → process.env.KEY || ""</text>
+              </g>
+
+              <g id="pn-api" class="svg-node" transform="translate(266, 174)" style="cursor:pointer">
+                <rect class="pulse-ring" width="288" height="74" rx="12" fill="none" stroke="var(--primary)" stroke-width="2" opacity="0"/>
+                <rect class="card-bg" width="288" height="74" rx="12" fill="var(--card)" stroke="var(--border)" stroke-width="1.6"/>
+                <text x="144" y="26" text-anchor="middle" font-size="13" font-weight="700" fill="var(--foreground)">4. 构造隔离 PluginApi 闭包</text>
+                <text x="144" y="46" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">registerTools / getConfig / log</text>
+                <text x="144" y="64" text-anchor="middle" font-size="12" fill="var(--chart-3)">自动加前缀: supabase__&lt;tool&gt;</text>
+              </g>
+
+              <g id="pn-act" class="svg-node" transform="translate(266, 282)" style="cursor:pointer">
+                <rect class="pulse-ring" width="288" height="74" rx="12" fill="none" stroke="var(--primary)" stroke-width="2" opacity="0"/>
+                <rect class="card-bg" width="288" height="74" rx="12" fill="var(--card)" stroke="var(--border)" stroke-width="1.6"/>
+                <text x="144" y="26" text-anchor="middle" font-size="13" font-weight="700" fill="var(--foreground)">5. activate(api) → plugins.set()</text>
+                <text id="pn-act-sub" x="144" y="47" text-anchor="middle" font-size="12" fill="var(--success)">useMock = false（真实模式）</text>
+                <text x="144" y="65" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">记录 { definition, tools[] }</text>
+              </g>
+
+              <!-- Nodes (Right column: Runtime) -->
+              <g id="pn-reg" class="svg-node" transform="translate(616, 62)" style="cursor:pointer">
+                <rect class="pulse-ring" width="170" height="86" rx="12" fill="none" stroke="var(--success)" stroke-width="2" opacity="0"/>
+                <rect class="card-bg" width="170" height="86" rx="12" fill="var(--card)" stroke="var(--border)" stroke-width="1.6"/>
+                <text x="85" y="26" text-anchor="middle" font-size="13" font-weight="700" fill="var(--foreground)">ToolRegistry</text>
+                <text id="pn-reg-cnt" x="85" y="48" text-anchor="middle" font-size="12" fill="var(--success)">已注册插件工具: 0</text>
+                <text x="85" y="68" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">读写锁 + 60/40 截断</text>
+              </g>
+
+              <g id="pn-run" class="svg-node" transform="translate(616, 186)" style="cursor:pointer">
+                <rect class="pulse-ring" width="170" height="72" rx="12" fill="none" stroke="var(--primary)" stroke-width="2" opacity="0"/>
+                <rect class="card-bg" width="170" height="72" rx="12" fill="var(--card)" stroke="var(--border)" stroke-width="1.6"/>
+                <text x="85" y="26" text-anchor="middle" font-size="12" font-weight="700" fill="var(--primary)">6. 运行时执行</text>
+                <text id="pn-run-l1" x="85" y="45" text-anchor="middle" font-size="12" fill="var(--foreground)">fetch /rest/v1/</text>
+                <text id="pn-run-l2" x="85" y="62" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">Kong → PostgREST</text>
+              </g>
+
+              <g id="pn-unload" class="svg-node" transform="translate(616, 284)" style="cursor:pointer">
+                <rect class="pulse-ring" width="170" height="72" rx="12" fill="none" stroke="var(--error)" stroke-width="2" opacity="0"/>
+                <rect class="card-bg" width="170" height="72" rx="12" fill="var(--card)" stroke="var(--border)" stroke-width="1.6"/>
+                <text x="85" y="26" text-anchor="middle" font-size="12" font-weight="700" fill="var(--error)">7. unload / destroy</text>
+                <text x="85" y="45" text-anchor="middle" font-size="12" fill="var(--foreground)">try { destroy() }</text>
+                <text x="85" y="62" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">unregister() + delete</text>
+              </g>
+
+              <!-- Moving packet layer -->
+              <g id="lc-packets"></g>
+            </svg>
+          </div>
+
+          <!-- Console log strip -->
+          <div class="rounded-lg bg-[var(--content)] border border-[var(--card-border)] p-3 space-y-1.5">
+            <div class="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
+              <span class="font-mono font-semibold">模拟终端输出</span>
+              <span id="lc-state-pill" class="font-mono px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)]"></span>
+            </div>
+            <pre id="lc-console" class="text-xs font-mono leading-relaxed text-[var(--code-foreground)] overflow-x-auto thin-scroll m-0 min-h-[42px]"></pre>
+          </div>
+        </div>
+
+        <!-- Right: Explanation + Memory State -->
+        <div class="xl:col-span-5 space-y-4 min-w-0">
+          <article class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <p id="lc-kicker" class="text-xs font-mono font-semibold text-[var(--primary)]"></p>
+                <h3 id="lc-title" class="text-base font-semibold mt-0.5"></h3>
+              </div>
+              <span id="lc-file" class="text-xs font-mono px-2 py-0.5 rounded bg-[var(--content)] border border-[var(--border)] text-[var(--code-foreground)] shrink-0"></span>
+            </div>
+            <p id="lc-desc" class="text-sm leading-relaxed"></p>
+            <ul id="lc-pts" class="space-y-1.5 text-xs sm:text-sm text-[var(--muted-foreground)] list-disc pl-4"></ul>
+            <div class="rounded-lg bg-[var(--content)] border border-[var(--card-border)] overflow-hidden">
+              <div class="px-3 py-1.5 border-b border-[var(--card-border)] text-xs font-mono text-[var(--muted-foreground)]">对应源码</div>
+              <pre class="p-3 text-xs font-mono leading-relaxed overflow-x-auto thin-scroll text-[var(--code-foreground)] m-0"><code id="lc-code"></code></pre>
+            </div>
+          </article>
+
+          <article class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-2.5">
+            <h3 class="text-sm font-semibold">内存快照</h3>
+            <div class="grid grid-cols-1 gap-2 text-xs font-mono">
+              <div class="p-2.5 rounded-lg bg-[var(--content)] border border-[var(--card-border)]">
+                <div class="text-[var(--muted-foreground)] mb-1">PluginManager.plugins</div>
+                <div id="lc-snap-plugins" class="text-[var(--foreground)] break-all"></div>
+              </div>
+              <div class="p-2.5 rounded-lg bg-[var(--content)] border border-[var(--card-border)]">
+                <div class="text-[var(--muted-foreground)] mb-1">resolvedConfig</div>
+                <div id="lc-snap-config" class="text-[var(--foreground)] break-all"></div>
+              </div>
+              <div class="p-2.5 rounded-lg bg-[var(--content)] border border-[var(--card-border)]">
+                <div class="text-[var(--muted-foreground)] mb-1">ToolRegistry（插件注册项）</div>
+                <div id="lc-snap-tools" class="flex flex-wrap gap-1.5"></div>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: CONTRACTS & BOUNDARY ==================== -->
+    <section id="panel-contracts" class="hidden space-y-4">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <!-- Interface Explorer -->
+        <div class="lg:col-span-6 bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold">核心 TypeScript 契约浏览器</h2>
+            <div id="iface-tabs" class="flex flex-wrap gap-1">
+              <button data-iface="PluginDefinition" type="button" class="iface-btn text-xs font-mono px-2.5 py-1 rounded-md border cursor-pointer">PluginDefinition</button>
+              <button data-iface="PluginApi" type="button" class="iface-btn text-xs font-mono px-2.5 py-1 rounded-md border cursor-pointer">PluginApi</button>
+              <button data-iface="PluginConfig" type="button" class="iface-btn text-xs font-mono px-2.5 py-1 rounded-md border cursor-pointer">PluginConfig</button>
+              <button data-iface="LoadedPlugin" type="button" class="iface-btn text-xs font-mono px-2.5 py-1 rounded-md border cursor-pointer">LoadedPlugin</button>
+            </div>
+          </div>
+          <p id="iface-desc" class="text-xs sm:text-sm text-[var(--muted-foreground)]"></p>
+          <div class="rounded-lg bg-[var(--content)] border border-[var(--card-border)] overflow-hidden">
+            <pre class="p-3 text-xs font-mono leading-relaxed overflow-x-auto thin-scroll text-[var(--code-foreground)] m-0"><code id="iface-code"></code></pre>
+          </div>
+          <div id="iface-fields" class="space-y-2"></div>
+        </div>
+
+        <!-- Least Privilege + Interactive Simulator -->
+        <div class="lg:col-span-6 space-y-4">
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+            <h2 class="text-sm font-semibold">为什么不把 ToolRegistry 直接传给插件？</h2>
+            <p class="text-xs sm:text-sm text-[var(--muted-foreground)]">
+              <span class="font-mono">PluginManager</span> 用<strong>最小权限原则（Principle of Least Privilege）</strong>在 <span class="font-mono">load()</span> 里构造临时闭包对象 <span class="font-mono">api: PluginApi</span>，插件只能通过 3 个受控方法与宿主交互：
+            </p>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+              <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--card-border)] space-y-1">
+                <div class="font-semibold" style="color: var(--success)">1. 强制命名空间</div>
+                <p class="text-[var(--muted-foreground)]">所有工具名自动加上 <span class="font-mono">&lt;plugin&gt;__</span>，防止两个插件同时注册 <span class="font-mono">query</span> 互相覆盖。</p>
+              </div>
+              <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--card-border)] space-y-1">
+                <div class="font-semibold" style="color: var(--primary)">2. 精确追踪归属</div>
+                <p class="text-[var(--muted-foreground)]">闭包内的 <span class="font-mono">registeredTools[]</span> 记下每个插件注册了哪些工具，<span class="font-mono">unload()</span> 才能干净移除。</p>
+              </div>
+              <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--card-border)] space-y-1">
+                <div class="font-semibold" style="color: var(--warning)">3. 禁止越权操作</div>
+                <p class="text-[var(--muted-foreground)]">插件无法调用 <span class="font-mono">unregister("bash")</span>、无法关闭 MCP，也看不到其他插件的配置。</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Interactive Resolver Simulator -->
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+            <h2 class="text-sm font-semibold">实时模拟器：配置解析 &amp; 命名空间改写</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+              <label class="space-y-1">
+                <span class="text-[var(--muted-foreground)]">插件名 (definition.name)</span>
+                <input id="sim-pname" type="text" value="supabase" class="w-full font-mono px-2.5 py-1.5 rounded-lg bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)]"/>
+              </label>
+              <label class="space-y-1">
+                <span class="text-[var(--muted-foreground)]">工具原名 (tool.name)</span>
+                <input id="sim-tname" type="text" value="list_tables" class="w-full font-mono px-2.5 py-1.5 rounded-lg bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)]"/>
+              </label>
+              <label class="space-y-1">
+                <span class="text-[var(--muted-foreground)]">config 值（支持 ${KEY}）</span>
+                <input id="sim-cval" type="text" value="${SUPABASE_URL}" class="w-full font-mono px-2.5 py-1.5 rounded-lg bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)]"/>
+              </label>
+              <label class="space-y-1">
+                <span class="text-[var(--muted-foreground)]">模拟 .env 环境变量值</span>
+                <input id="sim-eval" type="text" value="http://127.0.0.1:54321" class="w-full font-mono px-2.5 py-1.5 rounded-lg bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)]"/>
+              </label>
+            </div>
+            <div id="sim-output" class="p-3 rounded-lg bg-[var(--content)] border border-[var(--card-border)] text-xs font-mono space-y-1 text-[var(--code-foreground)]"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4-File Responsibility Map -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-2">
+        <h2 class="text-sm font-semibold">源码文件职责一览</h2>
+        <div class="overflow-x-auto thin-scroll">
+          <table class="w-full text-xs text-left border-collapse min-w-[600px]">
+            <thead>
+              <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+                <th class="py-2 pr-3 font-medium">文件</th>
+                <th class="py-2 pr-3 font-medium">角色</th>
+                <th class="py-2 pr-3 font-medium">核心导出</th>
+                <th class="py-2 font-medium">关键职责</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-[var(--card-border)]">
+              <tr>
+                <td class="py-2 pr-3 font-mono" style="color: var(--chart-1)">src/plugins/type.ts</td>
+                <td class="py-2 pr-3">协议层</td>
+                <td class="py-2 pr-3 font-mono">PluginConfig / PluginApi / PluginDefinition</td>
+                <td class="py-2 text-[var(--muted-foreground)]">定义宿主与插件之间的 TypeScript 契约，解耦具体实现。</td>
+              </tr>
+              <tr>
+                <td class="py-2 pr-3 font-mono" style="color: var(--chart-2)">src/plugins/manager.ts</td>
+                <td class="py-2 pr-3">调度层</td>
+                <td class="py-2 pr-3 font-mono">PluginManager</td>
+                <td class="py-2 text-[var(--muted-foreground)]">管理 load / unload / unloadAll / get / list，解析 ${ENV}，包装命名空间。</td>
+              </tr>
+              <tr>
+                <td class="py-2 pr-3 font-mono" style="color: var(--chart-3)">src/plugins/supabase-plugin.ts</td>
+                <td class="py-2 pr-3">实现层</td>
+                <td class="py-2 pr-3 font-mono">supabasePlugin</td>
+                <td class="py-2 text-[var(--muted-foreground)]">注册 list_tables / query / insert；无密钥走 Mock，有密钥走 PostgREST fetch。</td>
+              </tr>
+              <tr>
+                <td class="py-2 pr-3 font-mono" style="color: var(--warning)">src/commands/plugins.ts</td>
+                <td class="py-2 pr-3">交互层</td>
+                <td class="py-2 pr-3 font-mono">createPluginCommands</td>
+                <td class="py-2 text-[var(--muted-foreground)]">提供 /plugin、/plugin list、/plugin load &lt;name&gt;、/plugin unload &lt;name&gt;。</td>
+              </tr>
+              <tr>
+                <td class="py-2 pr-3 font-mono">src/index.ts</td>
+                <td class="py-2 pr-3">装配层</td>
+                <td class="py-2 pr-3 font-mono">pluginManager / availablePlugins</td>
+                <td class="py-2 text-[var(--muted-foreground)]">实例化管理器、登记插件目录，并在启动时循环 load()。</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: INTERACTIVE SANDBOX ==================== -->
+    <section id="panel-sandbox" class="hidden space-y-4">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <!-- Terminal -->
+        <div class="lg:col-span-7 bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold">交互式 /plugin 命令沙箱</h2>
+            <div class="flex items-center gap-2 text-xs">
+              <button id="sb-toggle-env" type="button" class="px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--content)] hover:bg-[var(--secondary)] cursor-pointer font-mono">
+                .env: 已配置 ✓
+              </button>
+              <button id="sb-clear" type="button" class="px-2.5 py-1 rounded-md border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">
+                清屏
+              </button>
+            </div>
+          </div>
+
+          <!-- Quick command chips -->
+          <div class="flex flex-wrap gap-1.5 text-xs">
+            <button data-cmd="/plugin" type="button" class="sb-quick font-mono px-2.5 py-1 rounded-md bg-[var(--content)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">/plugin</button>
+            <button data-cmd="/plugin load supabase" type="button" class="sb-quick font-mono px-2.5 py-1 rounded-md bg-[var(--content)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">/plugin load supabase</button>
+            <button data-cmd="/plugin load redis" type="button" class="sb-quick font-mono px-2.5 py-1 rounded-md bg-[var(--content)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">/plugin load redis</button>
+            <button data-cmd="call supabase__list_tables" type="button" class="sb-quick font-mono px-2.5 py-1 rounded-md bg-[var(--content)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">call supabase__list_tables</button>
+            <button data-cmd="/plugin unload supabase" type="button" class="sb-quick font-mono px-2.5 py-1 rounded-md bg-[var(--content)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">/plugin unload supabase</button>
+            <button data-cmd="/plugin load unknown" type="button" class="sb-quick font-mono px-2.5 py-1 rounded-md bg-[var(--content)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">/plugin load unknown</button>
+          </div>
+
+          <pre id="sb-log" class="rounded-lg bg-[var(--content)] border border-[var(--card-border)] p-3 text-xs font-mono leading-relaxed text-[var(--code-foreground)] h-72 overflow-y-auto thin-scroll m-0 whitespace-pre-wrap"></pre>
+
+          <form id="sb-form" class="flex gap-2">
+            <input id="sb-input" type="text" placeholder="输入命令，例如 /plugin load supabase 或 call supabase__list_tables"
+              class="flex-1 min-w-0 text-xs font-mono px-3 py-2 rounded-lg bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)]"/>
+            <button type="submit" class="text-xs px-4 py-2 rounded-lg font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer shrink-0">执行</button>
+          </form>
+        </div>
+
+        <!-- Live State -->
+        <div class="lg:col-span-5 space-y-3">
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+            <h3 class="text-sm font-semibold">实时容器状态（额外附带示例插件 redis）</h3>
+            <div class="space-y-2 text-xs">
+              <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--card-border)] space-y-1.5">
+                <div class="font-mono text-[var(--muted-foreground)]">availablePlugins（目录）</div>
+                <div id="sb-avail" class="flex flex-wrap gap-1.5"></div>
+              </div>
+              <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--card-border)] space-y-1.5">
+                <div class="font-mono text-[var(--success)]">PluginManager.plugins（已加载）</div>
+                <div id="sb-loaded" class="space-y-1.5"></div>
+              </div>
+              <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--card-border)] space-y-1.5">
+                <div class="font-mono text-[var(--primary)]">ToolRegistry.tools（当前可用工具）</div>
+                <div id="sb-tools" class="flex flex-wrap gap-1.5"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: COMPARE & ROADMAP ==================== -->
+    <section id="panel-compare" class="hidden space-y-4">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-2">
+        <h2 class="text-sm font-semibold">横向对比：Built-in vs Skill vs MCP vs Plugin</h2>
+        <div class="overflow-x-auto thin-scroll">
+          <table class="w-full text-xs text-left border-collapse min-w-[680px]">
+            <thead>
+              <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+                <th class="py-2 pr-3 font-medium">维度</th>
+                <th class="py-2 pr-3 font-medium">内置工具 (Built-in)</th>
+                <th class="py-2 pr-3 font-medium">Skill（第 14 章）</th>
+                <th class="py-2 pr-3 font-medium">MCP（第 5 章）</th>
+                <th class="py-2 font-medium" style="color: var(--primary)">Plugin（第 15 章）</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-[var(--card-border)]">
+              <tr>
+                <td class="py-2 pr-3 font-medium text-[var(--muted-foreground)]">本质载体</td>
+                <td class="py-2 pr-3">仓库内 TS 函数</td>
+                <td class="py-2 pr-3">Markdown 文本指南</td>
+                <td class="py-2 pr-3">独立进程 / HTTP 服务</td>
+                <td class="py-2 font-medium">进程内 TS 模块 + 生命周期</td>
+              </tr>
+              <tr>
+                <td class="py-2 pr-3 font-medium text-[var(--muted-foreground)]">通信方式</td>
+                <td class="py-2 pr-3">直接函数调用</td>
+                <td class="py-2 pr-3">注入 Prompt 文本</td>
+                <td class="py-2 pr-3">JSON-RPC (stdio/SSE)</td>
+                <td class="py-2">直接函数调用（零 IPC 开销）</td>
+              </tr>
+              <tr>
+                <td class="py-2 pr-3 font-medium text-[var(--muted-foreground)]">生命周期</td>
+                <td class="py-2 pr-3">无（随进程常驻）</td>
+                <td class="py-2 pr-3">load / unload / reload</td>
+                <td class="py-2 pr-3">connect / close</td>
+                <td class="py-2">activate / destroy / unloadAll</td>
+              </tr>
+              <tr>
+                <td class="py-2 pr-3 font-medium text-[var(--muted-foreground)]">隔离性</td>
+                <td class="py-2 pr-3">无</td>
+                <td class="py-2 pr-3">纯文本，无执行权限</td>
+                <td class="py-2 pr-3">进程级隔离（最安全）</td>
+                <td class="py-2">API 闭包 + 命名前缀（同进程）</td>
+              </tr>
+              <tr>
+                <td class="py-2 pr-3 font-medium text-[var(--muted-foreground)]">渐进式加载</td>
+                <td class="py-2 pr-3">个别标 shouldDefer</td>
+                <td class="py-2 pr-3">只扫索引，正文按需读</td>
+                <td class="py-2 pr-3">强制 shouldDefer: true</td>
+                <td class="py-2">当前全量，可分两层渐进演进</td>
+              </tr>
+              <tr>
+                <td class="py-2 pr-3 font-medium text-[var(--muted-foreground)]">适用场景</td>
+                <td class="py-2 pr-3">读写文件、Shell、搜索</td>
+                <td class="py-2 pr-3">SOP 流程、编码规范</td>
+                <td class="py-2 pr-3">跨语言/第三方重服务</td>
+                <td class="py-2">同语言业务扩展、SDK 集成</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 2-Layer Progressive Loading Roadmap -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+        <h2 class="text-sm font-semibold">Plugin 渐进式加载演进路线</h2>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+          <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--success)] space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="font-semibold" style="color: var(--success)">当前状态 · 全量加载</span>
+              <span class="font-mono text-[var(--muted-foreground)]">1 插件 / 3 工具</span>
+            </div>
+            <p class="text-[var(--muted-foreground)]">启动时遍历 <span class="font-mono">availablePlugins</span> 全部 <span class="font-mono">load()</span>，工具全部 Active。适合少量插件（&lt; 5 个），代码最直观。</p>
+          </div>
+          <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--primary)] space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="font-semibold" style="color: var(--primary)">第一层 · Schema 延迟暴露</span>
+              <span class="font-mono text-[var(--muted-foreground)]">省 Token</span>
+            </div>
+            <p class="text-[var(--muted-foreground)]">在 <span class="font-mono">manager.ts</span> 注册时默认加上 <span class="font-mono">shouldDefer: tool.shouldDefer ?? true</span>，复用现有 <span class="font-mono">tool_search</span>，不撑爆每轮 Prompt。</p>
+          </div>
+          <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--warning)] space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="font-semibold" style="color: var(--warning)">第二层 · 按需 activate()</span>
+              <span class="font-mono text-[var(--muted-foreground)]">省启动 / 连接</span>
+            </div>
+            <p class="text-[var(--muted-foreground)]">启动时只登记 manifest（不执行 <span class="font-mono">activate</span>），等 <span class="font-mono">/plugin load</span> 或首次调用拦截时再建连接池/拉配置。</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4 Real Code Gotchas -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+        <h2 class="text-sm font-semibold">源码实测发现的 4 个可优化细节（15-sa-plugins）</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+          <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--card-border)] space-y-1">
+            <div class="font-semibold" style="color: var(--warning)">1. /plugin 异步命令未返回 "async"</div>
+            <p class="text-[var(--muted-foreground)]"><span class="font-mono">commands/plugins.ts</span> 的 <span class="font-mono">load</span> / <span class="font-mono">unload</span> 直接 <span class="font-mono">return true</span>，主循环会立刻打印 <span class="font-mono">You: </span>，之后 <span class="font-mono">.then()</span> 日志才会输出。可在 <span class="font-mono">.finally(() =&gt; ctx.ask())</span> 后返回 <span class="font-mono">"async"</span>。</p>
+          </div>
+          <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--card-border)] space-y-1">
+            <div class="font-semibold" style="color: var(--warning)">2. 退出时未调用 unloadAll()</div>
+            <p class="text-[var(--muted-foreground)]"><span class="font-mono">index.ts:157</span> 退出时调用了 <span class="font-mono">registry.closeAllMCP()</span>，但未调用 <span class="font-mono">pluginManager.unloadAll()</span>，未来若有常驻连接池插件会漏触发 <span class="font-mono">destroy()</span>。</p>
+          </div>
+          <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--card-border)] space-y-1">
+            <div class="font-semibold" style="color: var(--primary)">3. resolveEnvVars 仅支持整串占位</div>
+            <p class="text-[var(--muted-foreground)]"><span class="font-mono">manager.ts:117</span> 用 <span class="font-mono">startsWith("${") &amp;&amp; endsWith("}")</span>，不支持拼接（如 <span class="font-mono">"https://${HOST}/api"</span>）或默认值（<span class="font-mono">"${KEY:-fallback}"</span>）。</p>
+          </div>
+          <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--card-border)] space-y-1">
+            <div class="font-semibold" style="color: var(--primary)">4. activate 失败时已注册工具未回滚</div>
+            <p class="text-[var(--muted-foreground)]">若插件在 <span class="font-mono">activate()</span> 中先调了 <span class="font-mono">registerTools()</span> 再抛错，已注册的工具会残留在 <span class="font-mono">ToolRegistry</span> 中；可在 <span class="font-mono">catch</span> 里遍历 <span class="font-mono">registeredTools</span> 执行 <span class="font-mono">unregister()</span>。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    // ---------- Tab Switching ----------
+    const tabBtns = document.querySelectorAll('.tab-btn');
+    const panels = {
+      lifecycle: document.getElementById('panel-lifecycle'),
+      contracts: document.getElementById('panel-contracts'),
+      sandbox: document.getElementById('panel-sandbox'),
+      compare: document.getElementById('panel-compare'),
+    };
+    function setTab(name) {
+      Object.entries(panels).forEach(([k, el]) => el.classList.toggle('hidden', k !== name));
+      tabBtns.forEach((b) => {
+        const active = b.dataset.tab === name;
+        b.className = `tab-btn text-xs px-3 py-1.5 rounded-lg font-medium whitespace-nowrap cursor-pointer transition-colors ${
+          active
+            ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+            : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+        }`;
+      });
+    }
+    tabBtns.forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
+    setTab('lifecycle');
+
+    // ---------- TAB 1: Lifecycle Animation ----------
+    const SUPA_TOOLS = ['supabase__list_tables', 'supabase__query', 'supabase__insert'];
+    const ALL_PN = ['pn-def','pn-cat','pn-dotenv','pn-env','pn-api','pn-act','pn-reg','pn-run','pn-unload'];
+    const ALL_PE = ['pe-def-cat','pe-cat-env','pe-dotenv-env','pe-env-api','pe-api-act','pe-act-reg','pe-reg-run','pe-unload','pe-unreg'];
+
+    function getLcSteps(mode) {
+      const isReal = mode === 'real';
+      const resolved = isReal
+        ? `{ supabaseUrl: "http://127.0.0.1:54321", supabaseKey: "eyJhbGci..." }`
+        : `{ supabaseUrl: "", supabaseKey: "" }`;
+      return [
+        {
+          short: '1. 定义契约',
+          kicker: 'STEP 1 · 定义阶段',
+          title: '按 PluginDefinition 编写插件对象',
+          file: 'src/plugins/type.ts',
+          desc: '插件不是一个类继承体系，而是一个纯对象字面量：声明元信息（name/version/description）、可选配置模板（config）、必需的 activate(api) 和可选的 destroy()。',
+          pts: [
+            'config 里可以写 "${SUPABASE_URL}" 占位符，避免把密钥硬编码在源码中。',
+            'activate 支持同步或 async Promise<void>，方便在启动时做异步握手。',
+          ],
+          code: `export const supabasePlugin: PluginDefinition = {
+  name: "supabase",
+  version: "1.0.0",
+  config: { supabaseUrl: "\${SUPABASE_URL}", supabaseKey: "\${SUPABASE_KEY}" },
+  activate(api) { /* 注册工具 */ },
+  destroy() { console.log("连接已释放"); },
+};`,
+          active: ['pn-def'],
+          done: [],
+          edges: [],
+          doneEdges: [],
+          state: 'DEFINED',
+          console: '(等待装配，尚未进入内存)',
+          snapPlugins: 'Map(0) {}',
+          snapConfig: '尚未解析',
+          snapTools: [],
+        },
+        {
+          short: '2. 登记目录',
+          kicker: 'STEP 2 · 装配阶段',
+          title: '在 index.ts 登记 availablePlugins 目录',
+          file: 'src/index.ts:83-86',
+          desc: '入口文件创建 PluginManager(registry)，并维护一张 availablePlugins Map。此时插件只是“可加载候选”，还没有执行 activate()，也没有往 ToolRegistry 写入任何工具。',
+          pts: [
+            'availablePlugins 既用于启动时循环加载，也供 /plugin list 和 /plugin load 查找。',
+            'createPluginCommands(pluginManager, availablePlugins) 复用同一张目录表。',
+          ],
+          code: `const pluginManager = new PluginManager(registry);
+const availablePlugins = new Map<string, PluginDefinition>([
+  ["supabase", supabasePlugin],
+]);`,
+          active: ['pn-cat'],
+          done: ['pn-def'],
+          edges: [{ id: 'pe-def-cat', color: 'var(--primary)' }],
+          doneEdges: [],
+          state: 'REGISTERED_IN_CATALOG',
+          console: 'Super Agent v0.15 — Plugins\n  加载插件...',
+          snapPlugins: 'Map(0) {}',
+          snapConfig: '尚未解析',
+          snapTools: [],
+        },
+        {
+          short: '3. 解析配置',
+          kicker: 'STEP 3 · load() 入口',
+          title: '重入校验 & resolveEnvVars() 解析 .env',
+          file: 'src/plugins/manager.ts:21-28',
+          desc: '调用 pluginManager.load(def, config?) 时，先检查是否已加载（防重入），再合并默认 config 与外部覆盖 config，并把整串 "${KEY}" 替换为 process.env[KEY] || ""。',
+          pts: [
+            '若 plugins.has("supabase") 为真，直接 throw Error("插件 supabase 已加载")。',
+            '缺失的环境变量不会报错，而是静默解析为空字符串 ""，交由插件决定是否降级。',
+          ],
+          code: `if (this.plugins.has(definition.name)) {
+  throw new Error(\`插件 "\${definition.name}" 已加载\`);
+}
+const resolvedConfig = this.resolveEnvVars({
+  ...definition.config,
+  ...config,
+});`,
+          active: ['pn-env', 'pn-dotenv'],
+          done: ['pn-def', 'pn-cat'],
+          edges: [
+            { id: 'pe-cat-env', color: 'var(--primary)' },
+            { id: 'pe-dotenv-env', color: 'var(--warning)' },
+          ],
+          doneEdges: ['pe-def-cat'],
+          state: 'CONFIG_RESOLVED',
+          console: isReal
+            ? '  [env] SUPABASE_URL=http://127.0.0.1:54321\n  [env] SUPABASE_KEY=eyJhbGci...(已隐藏)'
+            : '  [env] SUPABASE_URL=(空)\n  [env] SUPABASE_KEY=(空)',
+          snapPlugins: 'Map(0) {}',
+          snapConfig: resolved,
+          snapTools: [],
+        },
+        {
+          short: '4. 构造 PluginApi',
+          kicker: 'STEP 4 · 权限隔离',
+          title: '为插件构造受限闭包 PluginApi',
+          file: 'src/plugins/manager.ts:32-49',
+          desc: 'PluginManager 不暴露 ToolRegistry 本身，而是构造一个只含 registerTools / getConfig / log 的临时闭包对象，在注册时自动加前缀并记录 registeredTools[]。',
+          pts: [
+            '工具名自动改写为 `${definition.name}__${tool.name}`（防止跨插件重名）。',
+            '描述自动加上 `[Plugin:${definition.name}] `，方便模型识别工具来源。',
+          ],
+          code: `const api: PluginApi = {
+  registerTools: (tools) => {
+    for (const tool of tools) {
+      const prefixedName = \`\${definition.name}__\${tool.name}\`;
+      this.registry.register({ ...tool, name: prefixedName });
+      registeredTools.push(prefixedName);
+    }
+  },
+  getConfig: () => resolvedConfig,
+  log: (msg) => console.log(\`  [plugin:\${definition.name}] \${msg}\`),
+};`,
+          active: ['pn-api'],
+          done: ['pn-def', 'pn-cat', 'pn-dotenv', 'pn-env'],
+          edges: [{ id: 'pe-env-api', color: 'var(--primary)' }],
+          doneEdges: ['pe-def-cat', 'pe-cat-env', 'pe-dotenv-env'],
+          state: 'API_PREPARED',
+          console: '  [manager] 已为 supabase 构造 PluginApi 闭包',
+          snapPlugins: 'Map(0) {}',
+          snapConfig: resolved,
+          snapTools: [],
+        },
+        {
+          short: '5. activate 激活',
+          kicker: 'STEP 5 · 激活入库',
+          title: '执行 activate(api) 并写入 plugins Map',
+          file: 'src/plugins/manager.ts:51-64',
+          desc: '调用 await definition.activate(api)。supabasePlugin 读取配置判定 Mock/Real，注册 3 个工具。成功后把 { definition, tools } 存入 plugins Map 并返回工具名数组。',
+          pts: [
+            isReal
+              ? '当前为 Real 模式：useMock = false，后续工具调用会请求真实 PostgREST。'
+              : '当前为 Mock 模式：useMock = true，会打印提示并返回内存假数据。',
+            '若 activate() 抛错，manager 会打印错误并重新 throw，不会写入 plugins Map。',
+          ],
+          code: `await definition.activate(api);
+this.plugins.set(definition.name, {
+  definition,
+  tools: registeredTools,
+});
+return registeredTools;`,
+          active: ['pn-act', 'pn-reg'],
+          done: ['pn-def', 'pn-cat', 'pn-dotenv', 'pn-env', 'pn-api'],
+          edges: [
+            { id: 'pe-api-act', color: 'var(--primary)' },
+            { id: 'pe-act-reg', color: 'var(--success)' },
+          ],
+          doneEdges: ['pe-def-cat', 'pe-cat-env', 'pe-dotenv-env', 'pe-env-api'],
+          state: 'ACTIVE',
+          console: isReal
+            ? '  [plugin:supabase] 已注册 3 个工具（list_tables / query / insert）\n ✓ supabase - 3个工具'
+            : '  [plugin:supabase] 未配置 SUPABASE_URL / SUPABASE_KEY，使用 Mock 模式\n  [plugin:supabase] 已注册 3 个工具（list_tables / query / insert）\n ✓ supabase - 3个工具',
+          snapPlugins: 'Map(1) { "supabase" => { definition, tools[3] } }',
+          snapConfig: resolved,
+          snapTools: SUPA_TOOLS,
+        },
+        {
+          short: '6. 运行时调用',
+          kicker: 'STEP 6 · 工具执行',
+          title: isReal ? '经 ToolRegistry 调用真实 Supabase REST' : '经 ToolRegistry 返回 Mock 假数据',
+          file: 'src/plugins/supabase-plugin.ts',
+          desc: isReal
+            ? 'LLM 发出 tool-call 后，先经过 ToolRegistry 的读写锁（list_tables/query 为共享锁，insert 为独占锁），再由原生 fetch 请求 GET /rest/v1/（10s 超时）并返回 JSON。'
+            : 'LLM 发出 tool-call 后，同样经过 ToolRegistry 读写锁；进入 execute 后命中 if (useMock)，直接返回硬编码的 users/posts 假数据，不发任何网络请求。',
+          pts: isReal
+            ? [
+                'list_tables → GET /rest/v1/（解析 OpenAPI paths，排除 /rpc/*）。',
+                'query → 支持 select / where / limit，并读取 Content-Range 拿到准确 total。',
+                'insert → POST /rest/v1/<table>，带 Prefer: return=representation 返回新行。',
+              ]
+            : [
+                '无需启动 Docker 或联网，即可验证 Agent 的工具调用与插件生命周期。',
+                '异常或网络失败不会发生，可在 .env 填入 URL/KEY 后无缝切到 Real 模式。',
+              ],
+          code: isReal
+            ? `const { data } = await restRequest("/rest/v1/", {
+  headers: { Accept: "application/openapi+json" },
+});
+// → {"tables":["posts","users"],"total":2}`
+            : `if (useMock) {
+  return JSON.stringify({
+    tables: ["users", "posts", "comments", "sessions"],
+    note: "Mock 模式 — 配置 SUPABASE_URL 和 SUPABASE_KEY 连接真实数据库",
+  });
+}`,
+          active: ['pn-reg', 'pn-run'],
+          done: ['pn-def', 'pn-cat', 'pn-dotenv', 'pn-env', 'pn-api', 'pn-act'],
+          edges: [{ id: 'pe-reg-run', color: isReal ? 'var(--success)' : 'var(--warning)' }],
+          doneEdges: ['pe-def-cat', 'pe-cat-env', 'pe-dotenv-env', 'pe-env-api', 'pe-api-act', 'pe-act-reg'],
+          state: isReal ? 'RUNNING (REAL)' : 'RUNNING (MOCK)',
+          console: isReal
+            ? '  [调用: supabase__list_tables({})]\n  [结果: {"tables":["posts","users"],"total":2}]'
+            : '  [调用: supabase__list_tables({})]\n  [结果: {"tables":["users","posts","comments","sessions"],"note":"Mock 模式..."}]',
+          snapPlugins: 'Map(1) { "supabase" => { definition, tools[3] } }',
+          snapConfig: resolved,
+          snapTools: SUPA_TOOLS,
+        },
+        {
+          short: '7. 热卸载清理',
+          kicker: 'STEP 7 · unload() 收尾',
+          title: 'destroy() 释放资源并从注册表移除',
+          file: 'src/plugins/manager.ts:67-86',
+          desc: '执行 /plugin unload supabase 时，先 try/catch 调用 destroy()（即使 destroy 报错也不阻断后续清理），再遍历 plugin.tools 逐个 unregister()，最后从 plugins Map 删除。',
+          pts: [
+            'registry.unregister(name) 会同时清理 tools Map 与 discoveredTools Set。',
+            'unloadAll() 内部直接遍历所有已加载插件名依次调用 unload()。',
+          ],
+          code: `if (plugin.definition.destroy) {
+  try { await plugin.definition.destroy(); }
+  catch (err) { console.error("destroy 出错", err); }
+}
+for (const toolName of plugin.tools) {
+  this.registry.unregister(toolName);
+}
+this.plugins.delete(name);`,
+          active: ['pn-unload'],
+          danger: ['pn-unload'],
+          done: ['pn-def', 'pn-cat', 'pn-dotenv', 'pn-env', 'pn-api'],
+          edges: [
+            { id: 'pe-unload', color: 'var(--error)' },
+            { id: 'pe-unreg', color: 'var(--error)' },
+          ],
+          doneEdges: ['pe-def-cat', 'pe-cat-env', 'pe-dotenv-env', 'pe-env-api', 'pe-api-act'],
+          state: 'UNLOADED',
+          console: 'You: /plugin unload supabase\n  [plugin:supabase] 连接已释放\n[plugins] 已卸载 supabase，相关工具已移除',
+          snapPlugins: 'Map(0) {}',
+          snapConfig: '已释放（随闭包 GC）',
+          snapTools: [],
+        },
+      ];
+    }
+
+    let lcIdx = 0;
+    let lcMode = 'real';
+    let lcPlaying = false;
+    let lcTimer = null;
+    let lcRaf = null;
+
+    const lcTimeline = document.getElementById('lc-timeline');
+    const lcPrev = document.getElementById('lc-prev');
+    const lcNext = document.getElementById('lc-next');
+    const lcPlay = document.getElementById('lc-play');
+    const lcReset = document.getElementById('lc-reset');
+    const lcSpeed = document.getElementById('lc-speed');
+    const lcModeSel = document.getElementById('lc-mode');
+    const lcPackets = document.getElementById('lc-packets');
+
+    function markerId(c) {
+      if (c.includes('success')) return 'url(#m-success)';
+      if (c.includes('warning')) return 'url(#m-warning)';
+      if (c.includes('error')) return 'url(#m-error)';
+      return 'url(#m-primary)';
+    }
+
+    function runLcPackets(edges) {
+      if (lcRaf) cancelAnimationFrame(lcRaf);
+      lcPackets.innerHTML = '';
+      if (!edges.length) return;
+      const items = edges.map((e, i) => {
+        const path = document.getElementById(e.id);
+        const len = path ? path.getTotalLength() : 0;
+        const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        dot.setAttribute('r', '5');
+        dot.setAttribute('fill', e.color);
+        dot.setAttribute('stroke', 'var(--card)');
+        dot.setAttribute('stroke-width', '2');
+        lcPackets.appendChild(dot);
+        return { path, len, dot, offset: i * 0.25 };
+      });
+      const t0 = performance.now();
+      const dur = 1200;
+      function frame(now) {
+        const base = ((now - t0) % dur) / dur;
+        for (const it of items) {
+          if (!it.len) continue;
+          const pt = it.path.getPointAtLength(((base + it.offset) % 1) * it.len);
+          it.dot.setAttribute('cx', pt.x.toFixed(1));
+          it.dot.setAttribute('cy', pt.y.toFixed(1));
+        }
+        lcRaf = requestAnimationFrame(frame);
+      }
+      lcRaf = requestAnimationFrame(frame);
+    }
+
+    function renderLc() {
+      const steps = getLcSteps(lcMode);
+      const s = steps[lcIdx];
+      const isReal = lcMode === 'real';
+
+      lcTimeline.innerHTML = '';
+      steps.forEach((st, i) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = st.short;
+        b.className = `text-xs px-2.5 py-1.5 rounded-lg border whitespace-nowrap cursor-pointer shrink-0 transition-colors ${
+          i === lcIdx
+            ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-semibold'
+            : i < lcIdx
+              ? 'bg-[var(--content)] text-[var(--foreground)] border-[var(--success)]'
+              : 'bg-[var(--content)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]'
+        }`;
+        b.addEventListener('click', () => { stopLc(); lcIdx = i; renderLc(); });
+        lcTimeline.appendChild(b);
+      });
+
+      lcPrev.disabled = lcIdx === 0;
+      lcNext.disabled = lcIdx === steps.length - 1;
+      document.getElementById('lc-counter').textContent = `${lcIdx + 1} / ${steps.length}`;
+
+      document.getElementById('pn-env-l1').textContent = isReal ? 'SUPABASE_URL = ✓' : 'SUPABASE_URL = ✗';
+      document.getElementById('pn-env-l2').textContent = isReal ? 'SUPABASE_KEY = ✓' : 'SUPABASE_KEY = ✗';
+      const actSub = document.getElementById('pn-act-sub');
+      actSub.textContent = isReal ? 'useMock = false（真实模式）' : 'useMock = true（Mock 模式）';
+      actSub.setAttribute('fill', isReal ? 'var(--success)' : 'var(--warning)');
+      document.getElementById('pn-reg-cnt').textContent = `已注册插件工具: ${s.snapTools.length}`;
+      document.getElementById('pn-run-l1').textContent = isReal ? 'fetch /rest/v1/' : '返回内存 Mock JSON';
+      document.getElementById('pn-run-l2').textContent = isReal ? 'Kong → PostgREST' : '无网络请求';
+
+      ALL_PN.forEach((id) => {
+        const el = document.getElementById(id);
+        const ring = el.querySelector('.pulse-ring');
+        el.classList.remove('is-active', 'is-done', 'is-dim', 'is-warn', 'is-danger');
+        ring.classList.remove('on');
+        ring.setAttribute('opacity', '0');
+        if (s.active.includes(id)) {
+          el.classList.add('is-active');
+          if (s.danger?.includes(id)) el.classList.add('is-danger');
+          ring.classList.add('on');
+          ring.setAttribute('opacity', '0.72');
+        } else if (s.done.includes(id)) {
+          el.classList.add('is-done');
+        } else {
+          el.classList.add('is-dim');
+        }
+      });
+
+      const emap = new Map(s.edges.map((e) => [e.id, e.color]));
+      ALL_PE.forEach((id) => {
+        const el = document.getElementById(id);
+        el.classList.remove('is-active', 'is-done');
+        if (emap.has(id)) {
+          const c = emap.get(id);
+          el.classList.add('is-active');
+          el.setAttribute('stroke', c);
+          el.setAttribute('marker-end', markerId(c));
+        } else if (s.doneEdges.includes(id)) {
+          el.classList.add('is-done');
+          el.setAttribute('stroke', 'var(--muted-foreground)');
+          el.setAttribute('marker-end', 'url(#m-muted)');
+        } else {
+          el.setAttribute('stroke', 'var(--muted-foreground)');
+          el.setAttribute('marker-end', 'url(#m-muted)');
+        }
+      });
+
+      runLcPackets(s.edges);
+
+      document.getElementById('lc-kicker').textContent = s.kicker;
+      document.getElementById('lc-title').textContent = s.title;
+      document.getElementById('lc-file').textContent = s.file;
+      document.getElementById('lc-desc').textContent = s.desc;
+      document.getElementById('lc-pts').innerHTML = s.pts.map((p) => `<li>${p}</li>`).join('');
+      document.getElementById('lc-code').textContent = s.code;
+      document.getElementById('lc-state-pill').textContent = `STATE: ${s.state}`;
+      document.getElementById('lc-console').textContent = s.console;
+      document.getElementById('lc-snap-plugins').textContent = s.snapPlugins;
+      document.getElementById('lc-snap-config').textContent = s.snapConfig;
+
+      const tWrap = document.getElementById('lc-snap-tools');
+      tWrap.innerHTML = '';
+      if (!s.snapTools.length) {
+        tWrap.innerHTML = '<span class="text-[var(--muted-foreground)]">（空）</span>';
+      } else {
+        s.snapTools.forEach((t) => {
+          const sp = document.createElement('span');
+          sp.className = 'pop px-2 py-0.5 rounded border border-[var(--success)] bg-[var(--card)] text-[var(--foreground)]';
+          sp.textContent = t;
+          tWrap.appendChild(sp);
+        });
+      }
+    }
+
+    function stopLc() {
+      lcPlaying = false;
+      if (lcTimer) { clearInterval(lcTimer); lcTimer = null; }
+      lcPlay.textContent = '▶ 自动播放';
+    }
+    function startLc() {
+      const steps = getLcSteps(lcMode);
+      if (lcIdx >= steps.length - 1) lcIdx = 0;
+      lcPlaying = true;
+      lcPlay.textContent = '⏸ 暂停';
+      renderLc();
+      lcTimer = setInterval(() => {
+        if (lcIdx < steps.length - 1) { lcIdx++; renderLc(); }
+        else stopLc();
+      }, Number(lcSpeed.value));
+    }
+
+    lcPrev.addEventListener('click', () => { if (lcIdx > 0) { stopLc(); lcIdx--; renderLc(); } });
+    lcNext.addEventListener('click', () => { if (lcIdx < 6) { stopLc(); lcIdx++; renderLc(); } });
+    lcPlay.addEventListener('click', () => (lcPlaying ? stopLc() : startLc()));
+    lcReset.addEventListener('click', () => { stopLc(); lcIdx = 0; renderLc(); });
+    lcSpeed.addEventListener('change', () => { if (lcPlaying) { stopLc(); startLc(); } });
+    lcModeSel.addEventListener('change', () => { lcMode = lcModeSel.value; renderLc(); });
+
+    const PN_MAP = { 'pn-def': 0, 'pn-cat': 1, 'pn-dotenv': 2, 'pn-env': 2, 'pn-api': 3, 'pn-act': 4, 'pn-reg': 4, 'pn-run': 5, 'pn-unload': 6 };
+    Object.entries(PN_MAP).forEach(([id, idx]) => {
+      document.getElementById(id).addEventListener('click', () => { stopLc(); lcIdx = idx; renderLc(); });
+    });
+
+    renderLc();
+
+    // ---------- TAB 2: Contracts Explorer & Simulator ----------
+    const IFACES = {
+      PluginDefinition: {
+        desc: '插件对外导出的定义对象，描述“我是谁、我要什么配置、如何启动与销毁”。',
+        code: `export interface PluginDefinition {
+  name: string;
+  version: string;
+  description: string;
+  config?: PluginConfig;
+
+  activate(api: PluginApi): Promise<void> | void;
+  destroy?(): Promise<void> | void;
+}`,
+        fields: [
+          ['name', 'string（必填）', '唯一标识，同时作为工具命名前缀（name__tool）。'],
+          ['version', 'string（必填）', '版本号，用于 /plugin list 展示。'],
+          ['description', 'string（必填）', '一句话说明插件能力。'],
+          ['config?', 'PluginConfig', '默认配置或 "${ENV_KEY}" 占位符，加载时自动解析。'],
+          ['activate(api)', 'Promise<void> | void', '加载入口，在这里调用 api.registerTools()。'],
+          ['destroy?()', 'Promise<void> | void', '卸载入口，用于关闭连接池、定时器或子进程。'],
+        ],
+      },
+      PluginApi: {
+        desc: 'PluginManager 在 load() 时为单个插件动态创建的受控上下文闭包（最小权限）。',
+        code: `export interface PluginApi {
+  registerTools(tools: ToolDefinition[]): void;
+  getConfig(): PluginConfig;
+  log(message: string): void;
+}`,
+        fields: [
+          ['registerTools(tools)', 'void', '批量注册工具，自动加前缀并记录到内部 registeredTools[]。'],
+          ['getConfig()', 'PluginConfig', '获取已经 resolveEnvVars() 解析完成的只读配置对象。'],
+          ['log(message)', 'void', '带 [plugin:<name>] 前缀的统一日志输出。'],
+        ],
+      },
+      PluginConfig: {
+        desc: '扁平键值配置表，只允许字符串、数字或布尔值（不支持嵌套对象占位符替换）。',
+        code: `export interface PluginConfig {
+  [key: string]: string | number | boolean;
+}`,
+        fields: [
+          ['[key: string]', 'string | number | boolean', '若字符串以 "${" 开头且以 "}" 结尾，则读取对应环境变量。'],
+        ],
+      },
+      LoadedPlugin: {
+        desc: 'PluginManager 内部私有的运行时记录，保存在 plugins: Map<string, LoadedPlugin> 中。',
+        code: `interface LoadedPlugin {
+  definition: PluginDefinition;
+  tools: string[];
+}`,
+        fields: [
+          ['definition', 'PluginDefinition', '原始插件定义（unload 时用于调用 destroy()）。'],
+          ['tools', 'string[]', '带前缀的已注册工具名数组（unload 时用于精确 unregister()）。'],
+        ],
+      },
+    };
+
+    const ifaceBtns = document.querySelectorAll('.iface-btn');
+    function renderIface(name) {
+      const it = IFACES[name];
+      document.getElementById('iface-desc').textContent = it.desc;
+      document.getElementById('iface-code').textContent = it.code;
+      document.getElementById('iface-fields').innerHTML = it.fields.map(([k, t, d]) => `
+        <div class="p-2.5 rounded-lg bg-[var(--content)] border border-[var(--card-border)] flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-3 text-xs">
+          <span class="font-mono font-semibold text-[var(--primary)] shrink-0">${k}</span>
+          <span class="font-mono text-[var(--muted-foreground)] shrink-0">${t}</span>
+          <span class="text-[var(--foreground)]">${d}</span>
+        </div>
+      `).join('');
+      ifaceBtns.forEach((b) => {
+        const on = b.dataset.iface === name;
+        b.className = `iface-btn text-xs font-mono px-2.5 py-1 rounded-md border cursor-pointer transition-colors ${
+          on
+            ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+            : 'bg-[var(--content)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]'
+        }`;
+      });
+    }
+    ifaceBtns.forEach((b) => b.addEventListener('click', () => renderIface(b.dataset.iface)));
+    renderIface('PluginDefinition');
+
+    function updateSim() {
+      const pn = document.getElementById('sim-pname').value.trim() || 'demo';
+      const tn = document.getElementById('sim-tname').value.trim() || 'run';
+      const cv = document.getElementById('sim-cval').value;
+      const ev = document.getElementById('sim-eval').value;
+      const isPlaceholder = cv.startsWith('${') && cv.endsWith('}') && cv.length > 3;
+      const envKey = isPlaceholder ? cv.slice(2, -1) : null;
+      const resolved = isPlaceholder ? (ev || '') : cv;
+      document.getElementById('sim-output').innerHTML = `
+        <div><span class="text-[var(--muted-foreground)]">注册工具名:</span> <strong style="color: var(--success)">${pn}__${tn}</strong></div>
+        <div><span class="text-[var(--muted-foreground)]">改写描述:</span>   [Plugin:${pn}] &lt;原描述&gt;</div>
+        <div><span class="text-[var(--muted-foreground)]">配置解析:</span>   ${isPlaceholder ? `匹配占位符 <strong>${envKey}</strong> → "${resolved}"` : `非整串 \${KEY}，原样保留 → "${resolved}"`}</div>
+        <div><span class="text-[var(--muted-foreground)]">日志前缀:</span>   [plugin:${pn}] ...</div>
+      `;
+    }
+    ['sim-pname','sim-tname','sim-cval','sim-eval'].forEach((id) => document.getElementById(id).addEventListener('input', updateSim));
+    updateSim();
+
+    // ---------- TAB 3: Interactive /plugin Sandbox ----------
+    const CATALOG = {
+      supabase: {
+        name: 'supabase', version: '1.0.0', description: '提供 Supabase 数据库操作能力',
+        tools: ['list_tables', 'query', 'insert'],
+      },
+      redis: {
+        name: 'redis', version: '0.1.0', description: '示例扩展插件：演示多插件命名空间隔离',
+        tools: ['get', 'set', 'query'],
+      },
+    };
+    let sbEnvOn = true;
+    const sbLoaded = new Map();
+    const sbLog = document.getElementById('sb-log');
+    const sbToggleEnv = document.getElementById('sb-toggle-env');
+
+    function sbPrint(line) {
+      sbLog.textContent += (sbLog.textContent ? '\n' : '') + line;
+      sbLog.scrollTop = sbLog.scrollHeight;
+    }
+
+    function sbRender() {
+      sbToggleEnv.textContent = sbEnvOn ? '.env: 已配置 ✓' : '.env: 未配置（Mock）';
+      const avail = document.getElementById('sb-avail');
+      avail.innerHTML = Object.values(CATALOG).map((p) => {
+        const isOn = sbLoaded.has(p.name);
+        return `<span class="font-mono px-2 py-0.5 rounded border ${isOn ? 'border-[var(--success)] text-[var(--success)]' : 'border-[var(--border)] text-[var(--foreground)]'} bg-[var(--card)]">${p.name} v${p.version}</span>`;
+      }).join('');
+
+      const loaded = document.getElementById('sb-loaded');
+      if (sbLoaded.size === 0) {
+        loaded.innerHTML = '<span class="text-[var(--muted-foreground)]">（暂无已加载插件）</span>';
+      } else {
+        loaded.innerHTML = Array.from(sbLoaded.values()).map((p) => `
+          <div class="pop p-2 rounded border border-[var(--success)] bg-[var(--card)]">
+            <div class="font-mono font-semibold">${p.name} v${p.version} <span class="text-[var(--muted-foreground)] font-normal">(${p.mode})</span></div>
+            <div class="font-mono text-[var(--muted-foreground)] mt-0.5">${p.tools.join(', ')}</div>
+          </div>
+        `).join('');
+      }
+
+      const tools = document.getElementById('sb-tools');
+      const all = Array.from(sbLoaded.values()).flatMap((p) => p.tools);
+      tools.innerHTML = all.length
+        ? all.map((t) => `<span class="pop font-mono px-2 py-0.5 rounded border border-[var(--primary)] bg-[var(--card)]">${t}</span>`).join('')
+        : '<span class="text-[var(--muted-foreground)]">（空）</span>';
+    }
+
+    function sbExec(raw) {
+      const cmd = raw.trim();
+      if (!cmd) return;
+      sbPrint(`\nYou: ${cmd}`);
+      if (cmd === '/plugin' || cmd === '/plugin list') {
+        const loaded = Array.from(sbLoaded.values());
+        const unloaded = Object.values(CATALOG).filter((p) => !sbLoaded.has(p.name));
+        sbPrint('[plugins]');
+        if (loaded.length) {
+          sbPrint('  已加载：');
+          loaded.forEach((p) => {
+            sbPrint(`    ${p.name} v${p.version} — ${p.description}`);
+            sbPrint(`      工具: ${p.tools.join(', ')}`);
+          });
+        }
+        if (unloaded.length) {
+          sbPrint('  可加载：');
+          unloaded.forEach((p) => sbPrint(`    ${p.name} v${p.version} — ${p.description}`));
+        }
+      } else if (/^\/plugin\s+load\s+(\S+)$/.test(cmd)) {
+        const name = cmd.match(/^\/plugin\s+load\s+(\S+)$/)[1];
+        const def = CATALOG[name];
+        if (!def) return sbPrint(`[plugins] 找不到插件: ${name}`);
+        if (sbLoaded.has(name)) return sbPrint(`[plugins] ${name} 已经加载了`);
+        const mode = name === 'supabase' ? (sbEnvOn ? 'Real' : 'Mock') : 'Mock';
+        if (name === 'supabase' && !sbEnvOn) {
+          sbPrint('  [plugin:supabase] 未配置 SUPABASE_URL / SUPABASE_KEY，使用 Mock 模式');
+        }
+        const prefixed = def.tools.map((t) => `${name}__${t}`);
+        sbLoaded.set(name, { ...def, mode, tools: prefixed });
+        sbPrint(`  [plugin:${name}] 已注册 ${prefixed.length} 个工具（${def.tools.join(' / ')}）`);
+        sbPrint(`[plugins] 已加载 ${name}，注册了 ${prefixed.length} 个工具`);
+      } else if (/^\/plugin\s+unload\s+(\S+)$/.test(cmd)) {
+        const name = cmd.match(/^\/plugin\s+unload\s+(\S+)$/)[1];
+        if (!sbLoaded.has(name)) return sbPrint(`[plugins] ${name} 未加载`);
+        sbPrint(`  [plugin:${name}] 连接已释放`);
+        sbLoaded.delete(name);
+        sbPrint(`[plugins] 已卸载 ${name}，相关工具已移除`);
+      } else if (cmd === 'call supabase__list_tables') {
+        const s = sbLoaded.get('supabase');
+        if (!s) return sbPrint('[错误] 工具 supabase__list_tables 未注册，请先执行 /plugin load supabase');
+        if (s.mode === 'Real') {
+          sbPrint('  [调用: supabase__list_tables({})]');
+          sbPrint('  [结果: {"tables":["posts","users"],"total":2}]');
+        } else {
+          sbPrint('  [调用: supabase__list_tables({})]');
+          sbPrint('  [结果: {"tables":["users","posts","comments","sessions"],"note":"Mock 模式"}]');
+        }
+      } else {
+        sbPrint('支持命令: /plugin | /plugin load <name> | /plugin unload <name> | call supabase__list_tables');
+      }
+      sbRender();
+    }
+
+    sbToggleEnv.addEventListener('click', () => {
+      sbEnvOn = !sbEnvOn;
+      sbPrint(`\n[系统] 已切换 .env 为「${sbEnvOn ? '已配置' : '未配置'}」（已加载插件需 unload 后重新 load 生效）`);
+      sbRender();
+    });
+    document.getElementById('sb-clear').addEventListener('click', () => { sbLog.textContent = ''; });
+    document.querySelectorAll('.sb-quick').forEach((b) => b.addEventListener('click', () => sbExec(b.dataset.cmd)));
+    document.getElementById('sb-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const inp = document.getElementById('sb-input');
+      sbExec(inp.value);
+      inp.value = '';
+    });
+
+    sbPrint('Super Agent v0.15 — Plugin 交互沙箱就绪。点击上方快捷按钮体验！');
+    sbExec('/plugin');
+
+    window.addEventListener('themechange', renderLc);
+  </script>
+</body>
+</html>
