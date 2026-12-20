@@ -1,6 +1,6 @@
 import type { CommandHandler } from "./index.js";
 import type { ToolRegistry } from "../tools/registry.js";
-import type { HookPipeline } from "../security/hooks.js";
+import type { HookPipeline } from "../security/hook.js";
 import type { Role } from "../security/roles.js";
 
 export function createSecurityCommands(
