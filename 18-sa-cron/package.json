@@ -24,6 +24,7 @@
     "@modelcontextprotocol/sdk": "^1.32.2",
     "ai": "^7.0.184",
     "better-sqlite3": "^13.2.0",
+    "croner": "^11.2.0",
     "dotenv": "^18.0.10",
     "fast-glob": "^3.3.3",
     "sqlite-vec": "^0.1.9",
