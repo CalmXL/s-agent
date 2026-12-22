@@ -10,22 +10,10 @@ import { CommandContext, createDispatcher } from "./commands/index.js";
 import { memoryCommands } from "./commands/memory.js";
 import { ragCommands } from "./commands/rag.js";
 import { createSkillCommands } from "./commands/skill.js";
-import {
-  DEFAULT_COMPACTION_CONFIG,
-  type CompactionConfig,
-} from "./context/compressor.js";
-import {
-  handlePostTurnContext,
-  type ContextState,
-} from "./context/context-pipeline.js";
+import { DEFAULT_COMPACTION_CONFIG, type CompactionConfig } from "./context/compressor.js";
+import { handlePostTurnContext, type ContextState } from "./context/context-pipeline.js";
 import { estimateMessageTokens, TokenTracker } from "./context/defense.js";
-import {
-  coreRules,
-  deferredTools,
-  PromptBuilder,
-  sessionContext,
-  toolGuide,
-} from "./context/prompt-builder.js";
+import { coreRules, deferredTools, PromptBuilder, sessionContext, toolGuide } from "./context/prompt-builder.js";
 import { ragContext } from "./context/prompt-pipes.js";
 import { MemoryStore } from "./memory/store.js";
 import { createMockModel } from "./mock-model.js";
@@ -44,6 +32,10 @@ import { PluginManager } from "./plugins/manager.js";
 import { PluginDefinition } from "./plugins/type.js";
 import { supabasePlugin } from "./plugins/supabase-plugin.js";
 import { createPluginCommands } from "./commands/plugins.js";
+import { CronService } from "./cron/service.js";
+import { createCronTool } from "./tools/cron-tool.js";
+import { createCronCommands } from "./commands/cron.js";
+import { HookPipeline } from "./security/hook.js";
 
 const budget: BudgetState = { used: 0, limit: 320000 };
 const tracker = new UsageTracker(".usage/today.jsonl");
@@ -53,9 +45,7 @@ const ds = createOpenAI({
   apiKey: process.env.DASHSCOPE_API_KEY,
 });
 
-const model = process.env.DASHSCOPE_API_KEY
-  ? ds.chat("deepseek-flash")
-  : createMockModel();
+const model = process.env.DASHSCOPE_API_KEY ? ds.chat("deepseek-flash") : createMockModel();
 
 // --- Registry ---------------------------------
 const registry = new ToolRegistry();
@@ -68,9 +58,7 @@ registry.register(createMemoryTool(memoryStore));
 
 // --- RAG ---------------------------------------
 const vectorStore = new SqliteVectorStore();
-const embedFn = process.env.EMBED_API_KEY
-  ? createDashScopeEmbedder(process.env.EMBED_API_KEY)
-  : createMockEmbedder();
+const embedFn = process.env.EMBED_API_KEY ? createDashScopeEmbedder(process.env.EMBED_API_KEY) : createMockEmbedder();
 registry.register(...createRagTools(vectorStore, embedFn));
 
 // --- skills ------------------------------------
@@ -79,11 +67,34 @@ const loadedSkills = skillLoader.load();
 const activeSkills = new Set<string>();
 registry.register(createSkillTool(skillLoader, activeSkills));
 
+// --- HookPipeline ------------------------------
+const hookPipeline = new HookPipeline();
+
+hookPipeline.registerPre("audit-log", (toolName, input) => {
+  if (toolName === "write_file" || toolName === "edit_file") {
+    const path = (input as any)?.path || "unknown";
+    console.log(`  [audit] 文件写入操作: ${toolName} → ${path}`);
+  }
+  return { action: "allow" };
+});
+
+hookPipeline.registerPost("bash-timestamp", (toolName, _input, output) => {
+  if (toolName === "bash") {
+    const timestamp = new Date().toISOString();
+    return { action: "modify", modifiedOutput: `[${timestamp}]\n${output}` };
+  }
+  return { action: "allow" };
+});
+
+registry.setHookPipeline(hookPipeline);
+
 // --- Plugins -----------------------------------
 const pluginManager = new PluginManager(registry);
-const availablePlugins = new Map<string, PluginDefinition>([
-  ["supabase", supabasePlugin],
-]);
+const availablePlugins = new Map<string, PluginDefinition>([["supabase", supabasePlugin]]);
+
+// --- Cron Service ------------------------------
+const cronService = new CronService(".");
+registry.register(createCronTool(cronService));
 
 // --- Commands ----------------------------------
 const dispatch = createDispatcher([
@@ -94,10 +105,43 @@ const dispatch = createDispatcher([
   ...dreamCommands,
   ...createSkillCommands(skillLoader, activeSkills),
   ...createPluginCommands(pluginManager, availablePlugins),
+  ...createCronCommands(cronService),
 ]);
 
 async function main() {
   await setupMCP(registry);
+
+  cronService.load();
+  cronService.setExecutor({
+    runAgentPrompt: async (prompt, timeout) => {
+      const cronMessages: ModelMessage[] = [{ role: "user", content: prompt }];
+      const currentSystem = builder.build(makePromptCtx());
+      await agentLoop(model, registry, messages, currentSystem, budget, {
+        timestamps: contextState.timestamps,
+        tracker: contextState.tracker,
+        usageTracker: tracker,
+      });
+      const lastMsg = cronMessages[cronMessages.length - 1];
+      if (!lastMsg) return "(无输出)";
+      if (typeof lastMsg.content === "string") return lastMsg.content;
+      if (Array.isArray(lastMsg.content)) {
+        return (
+          lastMsg.content
+            .filter((p: any) => p.type === "text")
+            .map((p: any) => p.text)
+            .join("") || "(无输出)"
+        );
+      }
+      return String(lastMsg.content);
+    },
+    notify: (message) => {
+      console.log(`\n${message}`);
+    },
+  });
+  cronService.start();
+  const cronJobs = cronService.list();
+  console.log(cronJobs);
+  console.log(`  Cron: ${cronJobs.length} 个任务已加载`);
 
   const store = new SessionStore("default");
   let messages: ModelMessage[] = [];
@@ -137,14 +181,9 @@ async function main() {
     // 1. 先做 0 成本的三层防线（截断 + TTL）
     // 2. 超阈值时先用 Microcompact 清理旧工具结果
     // 3. 二次检查仍超限才触发 LLM 摘要，并同步重建 timestamps
-    const postResult = await handlePostTurnContext(
-      model,
-      messages,
-      contextState,
-      {
-        compaction: runtimeCompactionConfig,
-      },
-    );
+    const postResult = await handlePostTurnContext(model, messages, contextState, {
+      compaction: runtimeCompactionConfig,
+    });
     messages = postResult.messages;
     // console.log(`  [Token] ~${estimateMessageTokens(messages)} tokens`);
   }
@@ -211,9 +250,25 @@ async function main() {
     });
   }
 
-  console.log('Super Agent v0.18 — Cron (type "exit" to quit)');
-  console.log("快捷命令：");
+  const role = registry.getRole();
+  const toolCount = registry.getActiveTools().length;
+  const hooks = hookPipeline.list();
 
+  console.log('Super Agent v0.18 — Cron 定时任务 (type "exit" to quit)');
+  console.log("快捷命令：");
+  console.log("  /cron             — 查看定时任务");
+  console.log("  /cron logs        — 查看执行记录");
+  console.log("  /role [角色]      — 查看/切换角色");
+  console.log("  /hooks            — 查看 Hook 管线");
+  console.log("");
+  console.log(`  当前角色: ${role}，可用工具: ${toolCount} 个`);
+  console.log(`  Hook: ${hooks.pre.length} 个 pre + ${hooks.post.length} 个 post`);
+  console.log(`  Cron: ${cronJobs.length} 个定时任务`);
+  console.log("");
+  console.log("  试试：");
+  console.log("    让 Agent 创建一个每 30 秒执行的定时任务");
+  console.log("    /cron         — 查看当前任务列表");
+  console.log("    /cron logs    — 查看执行记录");
   console.log("");
 
   ask();

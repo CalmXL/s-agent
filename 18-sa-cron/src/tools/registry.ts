@@ -2,6 +2,8 @@ import { jsonSchema } from "ai";
 import { MCPClient, MockMCPClient } from "./mcp-client";
 import { SDKMCPClient } from "./mcp-sdk-client";
 import { canUseTool, Role } from "../security/roles";
+import { classifyBashCommand } from "../security/bash-classifier";
+import { HookPipeline } from "../security/hook";
 
 type AnyMCPClient = MCPClient | MockMCPClient | SDKMCPClient;
 
@@ -34,6 +36,7 @@ export class ToolRegistry {
   private activeProfile: string = "full";
   private discoveredTools = new Set<string>();
   private currentRole: Role = "owner";
+  private hookPipeline?: HookPipeline;
 
   register(...tools: ToolDefinition[]): void {
     for (const tool of tools) {
@@ -86,6 +89,10 @@ export class ToolRegistry {
     for (const resolve of waiting) resolve();
   }
 
+  setHookPipeline(pipeline: HookPipeline) {
+    this.hookPipeline = pipeline;
+  }
+
   // 把我们自定义的 ToolDefinition -> Vercel AI SDK 的工具
   toAISDKFormat(): Record<string, any> {
     const result: Record<string, any> = {};
@@ -98,13 +105,32 @@ export class ToolRegistry {
       const registry = this;
 
       const toolName = tool.name;
+      const hookPipeline = registry.hookPipeline;
 
       result[tool.name] = {
         description: tool.description,
         inputSchema: jsonSchema(tool.parameters as any),
         execute: async (input: any) => {
-          // 风险检测
-          if (toolName) {
+          // bash 风险检测
+          if (toolName === "bash" && input?.commands) {
+            const risk = classifyBashCommand(input.command);
+            if (risk.level === "dangerous") {
+              return `[拒绝执行] 检测到危险操作: ${risk.reason}\n命令: ${input.command}`;
+            }
+            if (risk.level === "moderate") {
+              console.log(`  [安全] ⚠ ${risk.reason}: ${input.command}`);
+            }
+          }
+
+          // 工具执行前管线
+          if (hookPipeline) {
+            const preResult = await hookPipeline.runPre(toolName, input);
+            if (preResult.action === "block") {
+              return `[Hook 拦截] ${preResult.reason || "操作被阻止"}`;
+            }
+            if (preResult.action === "modify" && preResult.modifiedInput !== undefined) {
+              input = preResult.modifiedInput;
+            }
           }
 
           if (isSafe) {
@@ -114,9 +140,19 @@ export class ToolRegistry {
           }
           try {
             const raw = await executeFn(input);
-            const text =
-              typeof raw === "string" ? raw : JSON.stringify(raw, null, 2);
-            return truncateResult(text, maxChars);
+            const text = typeof raw === "string" ? raw : JSON.stringify(raw, null, 2);
+
+            let output = truncateResult(text, maxChars);
+
+            // 工具执行后管线
+            if (hookPipeline) {
+              const postResult = await hookPipeline.runPost(toolName, input, output);
+              if ((await postResult).modifiedOutput !== output) {
+                output = String(postResult.modifiedOutput);
+              }
+            }
+
+            return output;
           } finally {
             if (isSafe) {
               registry.releaseConcurrent();
@@ -132,10 +168,7 @@ export class ToolRegistry {
     return result;
   }
 
-  async registerMCPServer(
-    serverName: string,
-    client: AnyMCPClient,
-  ): Promise<string[]> {
+  async registerMCPServer(serverName: string, client: AnyMCPClient): Promise<string[]> {
     await client.connect();
     this.mcpClients.push(client);
 
@@ -279,10 +312,7 @@ export class ToolRegistry {
  * @param maxChars
  * @returns
  */
-export function truncateResult(
-  text: string,
-  maxChars: number = DEFAULT_MAX_RESULT_CHARS,
-): string {
+export function truncateResult(text: string, maxChars: number = DEFAULT_MAX_RESULT_CHARS): string {
   if (text.length <= maxChars) return text;
 
   const headSize = Math.floor(maxChars * 0.6);
