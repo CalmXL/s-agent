@@ -20,6 +20,7 @@
     }
   },
   "dependencies": {
+    "@ai-sdk/deepseek": "^3.0.103",
     "@ai-sdk/openai": "^4.0.125",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "ai": "^7.0.184",

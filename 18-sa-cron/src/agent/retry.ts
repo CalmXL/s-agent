@@ -3,6 +3,16 @@
 export function isRetryable(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
 
+  // 优先读取 AI SDK APICallError 上的结构化字段
+  const apiError = error as { statusCode?: number; isRetryable?: boolean };
+  if (typeof apiError.isRetryable === 'boolean') return apiError.isRetryable;
+  if (typeof apiError.statusCode === 'number') {
+    const status = apiError.statusCode;
+    if ([429, 529, 408].includes(status)) return true;
+    if (status >= 500 && status < 600) return true;
+    if (status >= 400 && status < 500) return false;
+  }
+
   const message = error.message || '';
 
   // HTTP 状态码判断

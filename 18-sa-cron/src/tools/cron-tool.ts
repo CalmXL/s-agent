@@ -36,7 +36,7 @@ export function createCronTool(cronService: CronService): ToolDefinition {
     },
     isConcurrencySafe: false,
     isReadOnly: false,
-    execute: async (input: { action: string; id?: string; name?: string; schedule?: string; prompt?: string }) => {
+    execute: async (input: { action: string; id?: string; name?: string; schedule?: string; prompt?: string; handler?: string }) => {
       switch (input.action) {
         case "list": {
           const jobs = cronService.list();
@@ -45,7 +45,7 @@ export function createCronTool(cronService: CronService): ToolDefinition {
             .map((j) => {
               const last = j.lastRun ? ` | 上次: ${j.lastRun.status} @ ${j.lastRun.finishedAt}` : "";
               return `[${j.status}] ${j.config.id} — ${j.config.name}\n  调度: ${j.config.schedule}${last}`;
-            })
+            })z
             .join("\n\n");
         }
         case "add": {

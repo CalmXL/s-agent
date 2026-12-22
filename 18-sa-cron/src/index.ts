@@ -1,4 +1,4 @@
-import { createOpenAI } from "@ai-sdk/openai";
+import { createModel } from "./model.js";
 import { type ModelMessage } from "ai";
 import "dotenv/config";
 import { createInterface } from "node:readline";
@@ -16,7 +16,6 @@ import { estimateMessageTokens, TokenTracker } from "./context/defense.js";
 import { coreRules, deferredTools, PromptBuilder, sessionContext, toolGuide } from "./context/prompt-builder.js";
 import { ragContext } from "./context/prompt-pipes.js";
 import { MemoryStore } from "./memory/store.js";
-import { createMockModel } from "./mock-model.js";
 import { createDashScopeEmbedder, createMockEmbedder } from "./rag/embedder.js";
 import { SqliteVectorStore } from "./rag/sqlite-store.js";
 import { SessionStore } from "./session/store.js";
@@ -40,12 +39,7 @@ import { HookPipeline } from "./security/hook.js";
 const budget: BudgetState = { used: 0, limit: 320000 };
 const tracker = new UsageTracker(".usage/today.jsonl");
 
-const ds = createOpenAI({
-  baseURL: "https://api.deepseek.com",
-  apiKey: process.env.DASHSCOPE_API_KEY,
-});
-
-const model = process.env.DASHSCOPE_API_KEY ? ds.chat("deepseek-flash") : createMockModel();
+const model = createModel();
 
 // --- Registry ---------------------------------
 const registry = new ToolRegistry();
@@ -116,9 +110,8 @@ async function main() {
     runAgentPrompt: async (prompt, timeout) => {
       const cronMessages: ModelMessage[] = [{ role: "user", content: prompt }];
       const currentSystem = builder.build(makePromptCtx());
-      await agentLoop(model, registry, messages, currentSystem, budget, {
-        timestamps: contextState.timestamps,
-        tracker: contextState.tracker,
+      await agentLoop(model, registry, cronMessages, currentSystem, budget, {
+        timestamps: new Map<number, number>(),
         usageTracker: tracker,
       });
       const lastMsg = cronMessages[cronMessages.length - 1];

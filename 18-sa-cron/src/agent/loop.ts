@@ -77,6 +77,7 @@ export async function agentLoop(
 
     // 步骤级重试：包裹整个 stream 消费过程
     for (let attempt = 1; ; attempt++) {
+      let lastStreamError: unknown = null;
       try {
         const result = await streamText({
           model,
@@ -84,7 +85,8 @@ export async function agentLoop(
           tools,
           messages: modelMessages,
           maxRetries: 0,
-          onError: (error) => {
+          onError: ({ error }) => {
+            lastStreamError = error;
             console.log(error);
           },
         });
@@ -140,7 +142,8 @@ export async function agentLoop(
         break;
       } catch (error) {
         console.log("🚀 ~ agentLoop ~ error:", error);
-        if (attempt > MAX_RETRIES || !isRetryable(error as Error)) throw error;
+        const rootError = lastStreamError ?? error;
+        if (attempt > MAX_RETRIES || !isRetryable(rootError)) throw rootError;
         const delay = calculateDelay(attempt);
         console.log(
           `  [重试] 第 ${attempt}/${MAX_RETRIES} 次失败，${delay}ms 后重试...`,
