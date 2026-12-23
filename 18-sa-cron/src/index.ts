@@ -133,8 +133,10 @@ async function main() {
   });
   cronService.start();
   const cronJobs = cronService.list();
-  console.log(cronJobs);
-  console.log(`  Cron: ${cronJobs.length} 个任务已加载`);
+  const enabledCronJobs = cronJobs.filter((j) => j.config.enabled).length;
+  console.log(
+    `  Cron: ${cronJobs.length} 个任务已加载（${enabledCronJobs} 个已启用）`,
+  );
 
   const store = new SessionStore("default");
   let messages: ModelMessage[] = [];

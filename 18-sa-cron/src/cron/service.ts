@@ -43,14 +43,12 @@ export class CronService {
   load(): void {
     const configs = this.store.loadJobs();
     for (const config of configs) {
-      if (config.enabled) {
-        this.jobs.set(config.id, {
-          config,
-          timerId: null,
-          consecutiveFailures: 0,
-          running: false,
-        });
-      }
+      this.jobs.set(config.id, {
+        config,
+        timerId: null,
+        consecutiveFailures: 0,
+        running: false,
+      });
     }
   }
 
