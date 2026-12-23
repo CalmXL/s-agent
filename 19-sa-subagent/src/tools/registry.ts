@@ -1,11 +1,11 @@
+import { jsonSchema } from "ai";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { resolve, sep } from "node:path";
-import { jsonSchema } from "ai";
-import { MCPClient, MockMCPClient } from "./mcp-client";
-import { SDKMCPClient } from "./mcp-sdk-client";
-import { canUseTool, Role } from "../security/roles";
 import { classifyBashCommand } from "../security/bash-classifier";
 import { HookPipeline } from "../security/hook";
+import { canUseTool, Role } from "../security/roles";
+import { MCPClient, MockMCPClient } from "./mcp-client";
+import { SDKMCPClient } from "./mcp-sdk-client";
 
 type AnyMCPClient = MCPClient | MockMCPClient | SDKMCPClient;
 
@@ -180,6 +180,27 @@ export class ToolRegistry {
     }
 
     // console.log(`当前注册的工具为: ${Object.keys(result).join(", ")}`);
+    return result;
+  }
+
+  toAISDKFormatUnlocked(excludeTools?: Set<string>): Record<string, any> {
+    const result: Record<string, any> = {};
+    const activeTools = this.getActiveTools()
+      .filter(t => !excludeTools || !excludeTools.has(t.name));
+
+    for (const tool of activeTools) {
+      const maxChars = tool.maxResultChars;
+      const executeFn = tool.execute;
+      result[tool.name] = {
+        description: tool.description,
+        inputSchema: jsonSchema(tool.parameters as any),
+        execute: async (input: any) => {
+          const raw = await executeFn(input);
+          const text = typeof raw === 'string' ? raw : JSON.stringify(raw, null, 2);
+          return truncateResult(text, maxChars);
+        },
+      };
+    }
     return result;
   }
 

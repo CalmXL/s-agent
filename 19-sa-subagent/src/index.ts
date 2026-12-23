@@ -1,40 +1,44 @@
-import { createModel } from "./model.js";
 import { type ModelMessage } from "ai";
 import "dotenv/config";
 import { agentLoop, BudgetState } from "./agent/loop.js";
+import { SubAgentRegistry } from "./agents/registry.js";
+import { SpawnContext } from "./agents/spawn.js";
+import { createAgentCommands } from "./commands/agent.js";
 import { contextCommands } from "./commands/context.js";
+import { createCronCommands } from "./commands/cron.js";
 import { debugCommands } from "./commands/debug.js";
 import { dreamCommands } from "./commands/dream.js";
 import { CommandContext, createDispatcher } from "./commands/index.js";
 import { memoryCommands } from "./commands/memory.js";
+import { createPluginCommands } from "./commands/plugins.js";
 import { ragCommands } from "./commands/rag.js";
 import { createSkillCommands } from "./commands/skill.js";
 import { DEFAULT_COMPACTION_CONFIG, type CompactionConfig } from "./context/compressor.js";
 import { handlePostTurnContext, type ContextState } from "./context/context-pipeline.js";
-import { estimateMessageTokens, TokenTracker } from "./context/defense.js";
+import { TokenTracker } from "./context/defense.js";
 import { coreRules, deferredTools, PromptBuilder, sessionContext, toolGuide } from "./context/prompt-builder.js";
 import { ragContext } from "./context/prompt-pipes.js";
+import { CronService } from "./cron/service.js";
 import { MemoryStore } from "./memory/store.js";
+import { createModel } from "./model.js";
+import { PluginManager } from "./plugins/manager.js";
+import { supabasePlugin } from "./plugins/supabase-plugin.js";
+import { PluginDefinition } from "./plugins/type.js";
 import { createDashScopeEmbedder, createMockEmbedder } from "./rag/embedder.js";
 import { SqliteVectorStore } from "./rag/sqlite-store.js";
+import { HookPipeline } from "./security/hook.js";
 import { SessionStore } from "./session/store.js";
 import { SkillLoader } from "./skills/loader.js";
+import { createInteractiveTerminal } from "./terminal/split-output.js";
+import { createCronTool } from "./tools/cron-tool.js";
 import { allTools, createToolSearchTool } from "./tools/index.js";
 import { setupMCP } from "./tools/mcp-setup.js";
 import { createMemoryTool } from "./tools/memory-tools.js";
 import { createRagTools } from "./tools/rag-tools.js";
-import { createSkillTool } from "./tools/skill-tools.js";
 import { ToolRegistry } from "./tools/registry.js";
+import { createSkillTool } from "./tools/skill-tools.js";
+import { createSpawnTool } from "./tools/spawn-tools.js";
 import { UsageTracker } from "./usage/tracker.js";
-import { PluginManager } from "./plugins/manager.js";
-import { PluginDefinition } from "./plugins/type.js";
-import { supabasePlugin } from "./plugins/supabase-plugin.js";
-import { createPluginCommands } from "./commands/plugins.js";
-import { CronService } from "./cron/service.js";
-import { createCronTool } from "./tools/cron-tool.js";
-import { createCronCommands } from "./commands/cron.js";
-import { HookPipeline } from "./security/hook.js";
-import { createInteractiveTerminal } from "./terminal/split-output.js";
 
 const budget: BudgetState = { used: 0, limit: 320000 };
 const tracker = new UsageTracker(".usage/today.jsonl");
@@ -54,6 +58,15 @@ registry.register(createMemoryTool(memoryStore));
 const vectorStore = new SqliteVectorStore();
 const embedFn = process.env.EMBED_API_KEY ? createDashScopeEmbedder(process.env.EMBED_API_KEY) : createMockEmbedder();
 registry.register(...createRagTools(vectorStore, embedFn));
+
+const builder = new PromptBuilder()
+  .pipe("coreRules", coreRules())
+  .pipe("toolGuide", toolGuide())
+  .pipe("deferredTools", deferredTools())
+  .pipe("memoryContext", () => memoryStore.buildPromptSection())
+  .pipe("ragContext", ragContext(vectorStore))
+  .pipe("skillContext", () => skillLoader.buildPromptSection())
+  .pipe("sessionContext", sessionContext());
 
 // --- skills ------------------------------------
 const skillLoader = new SkillLoader(".");
@@ -90,6 +103,24 @@ const availablePlugins = new Map<string, PluginDefinition>([["supabase", supabas
 const cronService = new CronService(".");
 registry.register(createCronTool(cronService, () => registry.getRole()));
 
+// --- Sub-Agent ---------------------------------
+const agentRegistry = new SubAgentRegistry({
+  maxSpawnDepth: 1,
+  maxConcurrent: 3
+});
+
+function getSpawnCtx (): SpawnContext {
+  return {
+    model,
+    registry,
+    agentRegistry,
+    buildSystem: () => builder.build(makePromptCtx()),
+    currentDepth: 0
+  }
+}
+
+registry.register(createSpawnTool(agentRegistry, getSpawnCtx));
+
 // --- Commands ----------------------------------
 const dispatch = createDispatcher([
   ...debugCommands,
@@ -100,7 +131,17 @@ const dispatch = createDispatcher([
   ...createSkillCommands(skillLoader, activeSkills),
   ...createPluginCommands(pluginManager, availablePlugins),
   ...createCronCommands(cronService),
+  ...createAgentCommands(agentRegistry)
 ]);
+
+function makePromptCtx() {
+  return {
+    toolCount: registry.getActiveTools().length,
+    deferredToolSummary: registry.getDeferredToolSummary(),
+    sessionMessageCount: 0,
+    sessionId: "default",
+  };
+}
 
 async function main() {
   await setupMCP(registry);
@@ -154,29 +195,13 @@ async function main() {
     ...DEFAULT_COMPACTION_CONFIG,
   };
 
-  const builder = new PromptBuilder()
-    .pipe("coreRules", coreRules())
-    .pipe("toolGuide", toolGuide())
-    .pipe("deferredTools", deferredTools())
-    .pipe("memoryContext", () => memoryStore.buildPromptSection())
-    .pipe("ragContext", ragContext(vectorStore))
-    .pipe("skillContext", () => skillLoader.buildPromptSection())
-    .pipe("sessionContext", sessionContext());
+
 
   // builder 等依赖初始化完成后再启动调度，避免定时任务在启动阶段访问未初始化变量
   cronService.start();
 
   const terminal = createInteractiveTerminal();
   const rl = terminal.rl;
-
-  function makePromptCtx() {
-    return {
-      toolCount: registry.getActiveTools().length,
-      deferredToolSummary: registry.getDeferredToolSummary(),
-      sessionMessageCount: messages.length,
-      sessionId: "default",
-    };
-  }
 
   async function runPostTurn() {
     // 回合结束后执行四级上下文治理管线：
@@ -261,11 +286,18 @@ async function main() {
 
   console.log('Super Agent v0.19 — Sub Agent (type "exit" to quit)');
   console.log("快捷命令：");
+  console.log('  /agents           — 查看子 Agent 记录');
   console.log(`  当前角色: ${role}，可用工具: ${toolCount} 个`);
   console.log(`  Hook: ${hooks.pre.length} 个 pre + ${hooks.post.length} 个 post`);
   console.log(`  Cron: ${cronJobs.length} 个定时任务`);
-
-  console.log("");
+  console.log(
+    `  Sub-Agent: 最大深度 ${agentRegistry.getConfig().maxSpawnDepth}，最大并发 ${agentRegistry.getConfig().maxConcurrent}`,
+  );
+  console.log('');
+  console.log('  试试：');
+  console.log('    帮我对比 Hono、Fastify 和 Express 的性能和生态');
+  console.log('    /agents       — 查看子 Agent 执行记录');
+  console.log('');
 
   ask();
 }
