@@ -131,7 +131,6 @@ async function main() {
       console.log(`\n${message}`);
     },
   });
-  cronService.start();
   const cronJobs = cronService.list();
   const enabledCronJobs = cronJobs.filter((j) => j.config.enabled).length;
   console.log(
@@ -159,6 +158,9 @@ async function main() {
     .pipe("ragContext", ragContext(vectorStore))
     .pipe("skillContext", () => skillLoader.buildPromptSection())
     .pipe("sessionContext", sessionContext());
+
+  // builder 等依赖初始化完成后再启动调度，避免定时任务在启动阶段访问未初始化变量
+  cronService.start();
 
   const terminal = createInteractiveTerminal();
   const rl = terminal.rl;
@@ -256,6 +258,7 @@ async function main() {
   console.log('Super Agent v0.18 — Cron 定时任务 (type "exit" to quit)');
   console.log("快捷命令：");
   console.log("  /cron             — 查看定时任务");
+  console.log("  /cron stopAll     — 停止全部定时任务");
   console.log("  /cron logs        — 查看执行记录");
   console.log("  /role [角色]      — 查看/切换角色");
   console.log("  /hooks            — 查看 Hook 管线");

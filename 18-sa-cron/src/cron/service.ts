@@ -72,6 +72,12 @@ export class CronService {
 
   add(config: CronJobConfig): void {
     if (this.jobs.has(config.id)) throw new Error(`任务 ${config.id} 已存在`);
+    const parsed = parseSchedule(config.schedule);
+    if (parsed.type === "once" && parsed.onceAt!.getTime() <= Date.now()) {
+      throw new Error(
+        `一次性任务的执行时间 ${parsed.onceAt!.toISOString()} 已过期，无法创建`,
+      );
+    }
     const state: CronJobState = {
       config,
       timerId: null,
@@ -114,6 +120,22 @@ export class CronService {
     return true;
   }
 
+  stopAll(): number {
+    let stopped = 0;
+    for (const state of this.jobs.values()) {
+      if (state.timerId) {
+        clearTimeout(state.timerId);
+        state.timerId = null;
+      }
+      if (state.config.enabled) {
+        state.config.enabled = false;
+        stopped++;
+      }
+    }
+    this.persist();
+    return stopped;
+  }
+
   list(): Array<{ config: CronJobConfig; status: string; lastRun?: RunLog }> {
     return Array.from(this.jobs.values()).map((state) => ({
       config: state.config,
@@ -151,9 +173,13 @@ export class CronService {
           delayMs = parsed.intervalMs!;
           break;
         case "once": {
-          const diff = parsed.onceAt!.getTime() - Date.now();
+          const onceAt = parsed.onceAt!;
+          const diff = onceAt.getTime() - Date.now();
           if (diff <= 0) {
-            this.executeJob(state);
+            this.notifyUser(
+              `[cron] ⚠ 一次性任务 "${state.config.name}" (${state.config.id}) 的执行时间 ${onceAt.toISOString()} 已过期，任务不会执行，已自动移除。`,
+            );
+            this.remove(state.config.id);
             return;
           }
           delayMs = diff;
@@ -173,6 +199,14 @@ export class CronService {
       }, delayMs);
     } catch (err: any) {
       console.log(`  [cron] ✗ 调度失败 ${state.config.id}: ${err.message}`);
+    }
+  }
+
+  private notifyUser(message: string): void {
+    if (this.executor?.notify) {
+      this.executor.notify(message);
+    } else {
+      console.log(message);
     }
   }
 

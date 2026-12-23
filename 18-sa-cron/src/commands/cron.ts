@@ -20,6 +20,16 @@ export function createCronCommands(cronService: CronService): CommandHandler[] {
       return true;
     }
 
+    if (sub === "stopAll" || sub === "stopall") {
+      const count = cronService.stopAll();
+      console.log(
+        count > 0
+          ? `  ✓ 已停止全部定时任务（${count} 个）`
+          : "  当前没有运行中的定时任务",
+      );
+      return true;
+    }
+
     if (sub === "logs") {
       const logs = cronService.getRecentLogs(undefined, 10);
       if (logs.length === 0) {
@@ -50,7 +60,7 @@ export function createCronCommands(cronService: CronService): CommandHandler[] {
       return true;
     }
 
-    console.log("  用法: /cron [list|logs|enable <id>|disable <id>]");
+    console.log("  用法: /cron [list|logs|enable <id>|disable <id>|stopAll]");
     return true;
   };
   return [handler];
