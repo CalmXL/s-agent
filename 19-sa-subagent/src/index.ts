@@ -59,6 +59,7 @@ const vectorStore = new SqliteVectorStore();
 const embedFn = process.env.EMBED_API_KEY ? createDashScopeEmbedder(process.env.EMBED_API_KEY) : createMockEmbedder();
 registry.register(...createRagTools(vectorStore, embedFn));
 
+// 构建 prompt 
 const builder = new PromptBuilder()
   .pipe("coreRules", coreRules())
   .pipe("toolGuide", toolGuide())

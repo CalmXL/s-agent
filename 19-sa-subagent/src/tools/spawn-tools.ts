@@ -8,7 +8,7 @@ export function createSpawnTool(
 ): ToolDefinition {
   return {
     name: 'spawn_agent',
-    description: '派一个子 Agent 去执行任务。子 Agent 有独立的上下文，完成后返回结果摘要。支持同时派多个子 Agent 并行执行。',
+    description: '多项目独立调研任务，需要并行对比时使用。派一个子 Agent 去执行任务。子 Agent 有独立的上下文，完成后返回结果摘要。支持同时派多个子 Agent 并行执行。',
     parameters: {
       type: 'object',
       properties: {
