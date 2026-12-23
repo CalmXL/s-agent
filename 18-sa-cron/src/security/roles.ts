@@ -13,7 +13,7 @@ const TOOL_ACCESS: Record<Role, { allow: string[] | "*"; deny: string[] }> = {
   },
   collaborator: {
     allow: "*",
-    deny: ["bash"],
+    deny: ["bash", "cron_manage"],
   },
   guest: {
     allow: [

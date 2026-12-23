@@ -88,7 +88,7 @@ const availablePlugins = new Map<string, PluginDefinition>([["supabase", supabas
 
 // --- Cron Service ------------------------------
 const cronService = new CronService(".");
-registry.register(createCronTool(cronService));
+registry.register(createCronTool(cronService, () => registry.getRole()));
 
 // --- Commands ----------------------------------
 const dispatch = createDispatcher([
@@ -107,25 +107,29 @@ async function main() {
 
   cronService.load();
   cronService.setExecutor({
-    runAgentPrompt: async (prompt, timeout) => {
-      const cronMessages: ModelMessage[] = [{ role: "user", content: prompt }];
-      const currentSystem = builder.build(makePromptCtx());
-      await agentLoop(model, registry, cronMessages, currentSystem, budget, {
-        timestamps: new Map<number, number>(),
-        usageTracker: tracker,
+    runAgentPrompt: async (prompt, _timeout, options) => {
+      const taskRole = options?.role ?? "guest";
+      return registry.runWithRole(taskRole, async () => {
+        const cronMessages: ModelMessage[] = [{ role: "user", content: prompt }];
+        const currentSystem = builder.build(makePromptCtx());
+        await agentLoop(model, registry, cronMessages, currentSystem, budget, {
+          timestamps: new Map<number, number>(),
+          usageTracker: tracker,
+          abortSignal: options?.signal,
+        });
+        const lastMsg = cronMessages[cronMessages.length - 1];
+        if (!lastMsg) return "(无输出)";
+        if (typeof lastMsg.content === "string") return lastMsg.content;
+        if (Array.isArray(lastMsg.content)) {
+          return (
+            lastMsg.content
+              .filter((p: any) => p.type === "text")
+              .map((p: any) => p.text)
+              .join("") || "(无输出)"
+          );
+        }
+        return String(lastMsg.content);
       });
-      const lastMsg = cronMessages[cronMessages.length - 1];
-      if (!lastMsg) return "(无输出)";
-      if (typeof lastMsg.content === "string") return lastMsg.content;
-      if (Array.isArray(lastMsg.content)) {
-        return (
-          lastMsg.content
-            .filter((p: any) => p.type === "text")
-            .map((p: any) => p.text)
-            .join("") || "(无输出)"
-        );
-      }
-      return String(lastMsg.content);
     },
     notify: (message) => {
       console.log(`\n${message}`);

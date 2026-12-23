@@ -1,8 +1,11 @@
 import type { ToolDefinition } from "./registry.js";
 import type { CronService } from "../cron/service.js";
-import type { CronJobConfig, ScheduleType } from "../cron/types.js";
+import type { CronJobConfig, CronTaskRole, ScheduleType } from "../cron/types.js";
 
-export function createCronTool(cronService: CronService): ToolDefinition {
+export function createCronTool(
+  cronService: CronService,
+  getRole?: () => CronTaskRole,
+): ToolDefinition {
   return {
     name: "cron_manage",
     description: "管理定时任务。支持创建、删除、查看、立即执行定时任务。",
@@ -37,6 +40,10 @@ export function createCronTool(cronService: CronService): ToolDefinition {
     isConcurrencySafe: false,
     isReadOnly: false,
     execute: async (input: { action: string; id?: string; name?: string; schedule?: string; prompt?: string; handler?: string }) => {
+      const role = getRole?.();
+      if (role && role !== "owner") {
+        return `[拒绝执行] 仅 owner 角色可以管理定时任务（当前角色: ${role}）`;
+      }
       switch (input.action) {
         case "list": {
           const jobs = cronService.list();
@@ -44,7 +51,10 @@ export function createCronTool(cronService: CronService): ToolDefinition {
           return jobs
             .map((j) => {
               const last = j.lastRun ? ` | 上次: ${j.lastRun.status} @ ${j.lastRun.finishedAt}` : "";
-              return `[${j.status}] ${j.config.id} — ${j.config.name}\n  调度: ${j.config.schedule}${last}`;
+              const status = j.config.requiresApproval && j.status === "disabled"
+                ? "待用户确认"
+                : j.status;
+              return `[${status}] ${j.config.id} — ${j.config.name}\n  调度: ${j.config.schedule}${last}`;
             })
             .join("\n\n");
         }
@@ -52,18 +62,23 @@ export function createCronTool(cronService: CronService): ToolDefinition {
           if (!input.id || !input.name || !input.schedule || (!input.prompt && !input.handler)) return "添加任务需要: id, name, schedule, prompt 或 handler";
           const scheduleType: ScheduleType = input.schedule.startsWith("every") ? "interval" : /^\d{4}-/.test(input.schedule) ? "once" : "cron";
           const payload = input.handler ? { type: "handler" as const, handler: input.handler } : { type: "agent" as const, prompt: input.prompt! };
+          const needsApproval = payload.type === "agent";
           const config: CronJobConfig = {
             id: input.id,
             name: input.name,
             schedule: input.schedule,
             scheduleType,
-            enabled: true,
+            enabled: !needsApproval,
             payload,
             source: "runtime",
+            createdByRole: role ?? "owner",
+            ...(needsApproval ? { requiresApproval: true } : {}),
           };
           try {
             cronService.add(config);
-            return `✓ 任务 "${input.name}" 已创建，调度: ${input.schedule}`;
+            return needsApproval
+              ? `✓ 任务 "${input.name}" 已创建，等待用户确认；请在终端执行 /cron enable ${input.id} 后启用`
+              : `✓ 任务 "${input.name}" 已创建，调度: ${input.schedule}`;
           } catch (err: any) {
             return `✗ 创建失败: ${err.message}`;
           }
@@ -78,6 +93,11 @@ export function createCronTool(cronService: CronService): ToolDefinition {
         }
         case "enable": {
           if (!input.id) return "需要指定任务 id";
+          const target = cronService.list().find((j) => j.config.id === input.id);
+          if (!target) return "✗ 任务不存在";
+          if (target.config.requiresApproval) {
+            return `✗ 该任务需要用户在终端执行 /cron enable ${input.id} 确认后才能启用`;
+          }
           return cronService.enable(input.id) ? "✓ 已启用" : "✗ 任务不存在";
         }
         case "disable": {

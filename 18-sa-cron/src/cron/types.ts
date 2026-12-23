@@ -1,4 +1,8 @@
+import type { Role } from "../security/roles.js";
+
 export type ScheduleType = "cron" | "interval" | "once";
+
+export type CronTaskRole = Role;
 
 export interface CronJobConfig {
   id: string; // 任务唯一标识
@@ -11,6 +15,8 @@ export interface CronJobConfig {
   timeout?: number; // 单次执行超时，单位 ms，默认 60000
   maxRetries?: number; // 连续失败多少次后自动禁用，默认 3
   source: "config" | "runtime"; // 来源：config 不可删，runtime 可增删
+  createdByRole?: CronTaskRole; // 创建者角色，执行时按该角色固定权限
+  requiresApproval?: boolean; // 是否需要用户在终端手动确认后才能启用
 }
 
 export type JobPayload =

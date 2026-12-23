@@ -13,8 +13,10 @@ export function createCronCommands(cronService: CronService): CommandHandler[] {
       } else {
         console.log(`  定时任务 (${jobs.length}):`);
         for (const j of jobs) {
+          const pending = j.config.requiresApproval && j.status === "disabled";
           const icon = j.status === "running" ? "⟳" : j.status === "scheduled" ? "◉" : j.status === "disabled" ? "○" : "·";
-          console.log(`    ${icon} ${j.config.id} — ${j.config.name} [${j.config.schedule}] (${j.status})`);
+          const status = pending ? "disabled, 待用户确认" : j.status;
+          console.log(`    ${icon} ${j.config.id} — ${j.config.name} [${j.config.schedule}] (${status})`);
         }
       }
       return true;
@@ -51,7 +53,9 @@ export function createCronCommands(cronService: CronService): CommandHandler[] {
         return true;
       }
       const ok =
-        action === "enable" ? cronService.enable(id) : cronService.disable(id);
+        action === "enable"
+          ? cronService.enable(id, { approve: true })
+          : cronService.disable(id);
       console.log(
         ok
           ? `  ✓ 任务 ${id} 已${action === "enable" ? "启用" : "禁用"}`
