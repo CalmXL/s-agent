@@ -1,7 +1,6 @@
 import { createModel } from "./model.js";
 import { type ModelMessage } from "ai";
 import "dotenv/config";
-import { createInterface } from "node:readline";
 import { agentLoop, BudgetState } from "./agent/loop.js";
 import { contextCommands } from "./commands/context.js";
 import { debugCommands } from "./commands/debug.js";
@@ -35,6 +34,7 @@ import { CronService } from "./cron/service.js";
 import { createCronTool } from "./tools/cron-tool.js";
 import { createCronCommands } from "./commands/cron.js";
 import { HookPipeline } from "./security/hook.js";
+import { createInteractiveTerminal } from "./terminal/split-output.js";
 
 const budget: BudgetState = { used: 0, limit: 320000 };
 const tracker = new UsageTracker(".usage/today.jsonl");
@@ -88,7 +88,7 @@ const availablePlugins = new Map<string, PluginDefinition>([["supabase", supabas
 
 // --- Cron Service ------------------------------
 const cronService = new CronService(".");
-registry.register(createCronTool(cronService));
+registry.register(createCronTool(cronService, () => registry.getRole()));
 
 // --- Commands ----------------------------------
 const dispatch = createDispatcher([
@@ -107,34 +107,39 @@ async function main() {
 
   cronService.load();
   cronService.setExecutor({
-    runAgentPrompt: async (prompt, timeout) => {
-      const cronMessages: ModelMessage[] = [{ role: "user", content: prompt }];
-      const currentSystem = builder.build(makePromptCtx());
-      await agentLoop(model, registry, cronMessages, currentSystem, budget, {
-        timestamps: new Map<number, number>(),
-        usageTracker: tracker,
+    runAgentPrompt: async (prompt, _timeout, options) => {
+      const taskRole = options?.role ?? "guest";
+      return registry.runWithRole(taskRole, async () => {
+        const cronMessages: ModelMessage[] = [{ role: "user", content: prompt }];
+        const currentSystem = builder.build(makePromptCtx());
+        await agentLoop(model, registry, cronMessages, currentSystem, budget, {
+          timestamps: new Map<number, number>(),
+          usageTracker: tracker,
+          abortSignal: options?.signal,
+        });
+        const lastMsg = cronMessages[cronMessages.length - 1];
+        if (!lastMsg) return "(无输出)";
+        if (typeof lastMsg.content === "string") return lastMsg.content;
+        if (Array.isArray(lastMsg.content)) {
+          return (
+            lastMsg.content
+              .filter((p: any) => p.type === "text")
+              .map((p: any) => p.text)
+              .join("") || "(无输出)"
+          );
+        }
+        return String(lastMsg.content);
       });
-      const lastMsg = cronMessages[cronMessages.length - 1];
-      if (!lastMsg) return "(无输出)";
-      if (typeof lastMsg.content === "string") return lastMsg.content;
-      if (Array.isArray(lastMsg.content)) {
-        return (
-          lastMsg.content
-            .filter((p: any) => p.type === "text")
-            .map((p: any) => p.text)
-            .join("") || "(无输出)"
-        );
-      }
-      return String(lastMsg.content);
     },
     notify: (message) => {
       console.log(`\n${message}`);
     },
   });
-  cronService.start();
   const cronJobs = cronService.list();
-  console.log(cronJobs);
-  console.log(`  Cron: ${cronJobs.length} 个任务已加载`);
+  const enabledCronJobs = cronJobs.filter((j) => j.config.enabled).length;
+  console.log(
+    `  Cron: ${cronJobs.length} 个任务已加载（${enabledCronJobs} 个已启用）`,
+  );
 
   const store = new SessionStore("default");
   let messages: ModelMessage[] = [];
@@ -158,7 +163,11 @@ async function main() {
     .pipe("skillContext", () => skillLoader.buildPromptSection())
     .pipe("sessionContext", sessionContext());
 
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  // builder 等依赖初始化完成后再启动调度，避免定时任务在启动阶段访问未初始化变量
+  cronService.start();
+
+  const terminal = createInteractiveTerminal();
+  const rl = terminal.rl;
 
   function makePromptCtx() {
     return {
@@ -182,11 +191,14 @@ async function main() {
   }
 
   function ask() {
+    terminal.beginPrompt();
     rl.question("\nYou: ", async (input) => {
+      terminal.endPrompt();
       const trimmed = input.trim();
       if (!trimmed || trimmed === "exit") {
         console.log("Bye!");
         await registry.closeAllMCP();
+        terminal.restore();
         rl.close();
         return;
       }
@@ -250,6 +262,7 @@ async function main() {
   console.log('Super Agent v0.18 — Cron 定时任务 (type "exit" to quit)');
   console.log("快捷命令：");
   console.log("  /cron             — 查看定时任务");
+  console.log("  /cron stopAll     — 停止全部定时任务");
   console.log("  /cron logs        — 查看执行记录");
   console.log("  /role [角色]      — 查看/切换角色");
   console.log("  /hooks            — 查看 Hook 管线");

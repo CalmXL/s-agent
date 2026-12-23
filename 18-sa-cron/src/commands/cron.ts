@@ -13,10 +13,22 @@ export function createCronCommands(cronService: CronService): CommandHandler[] {
       } else {
         console.log(`  定时任务 (${jobs.length}):`);
         for (const j of jobs) {
+          const pending = j.config.requiresApproval && j.status === "disabled";
           const icon = j.status === "running" ? "⟳" : j.status === "scheduled" ? "◉" : j.status === "disabled" ? "○" : "·";
-          console.log(`    ${icon} ${j.config.id} — ${j.config.name} [${j.config.schedule}] (${j.status})`);
+          const status = pending ? "disabled, 待用户确认" : j.status;
+          console.log(`    ${icon} ${j.config.id} — ${j.config.name} [${j.config.schedule}] (${status})`);
         }
       }
+      return true;
+    }
+
+    if (sub === "stopAll" || sub === "stopall") {
+      const count = cronService.stopAll();
+      console.log(
+        count > 0
+          ? `  ✓ 已停止全部定时任务（${count} 个）`
+          : "  当前没有运行中的定时任务",
+      );
       return true;
     }
 
@@ -34,7 +46,25 @@ export function createCronCommands(cronService: CronService): CommandHandler[] {
       return true;
     }
 
-    console.log("  用法: /cron [list|logs]");
+    const [action, id] = sub.split(/\s+/);
+    if (action === "enable" || action === "disable") {
+      if (!id) {
+        console.log(`  用法: /cron ${action} <id>`);
+        return true;
+      }
+      const ok =
+        action === "enable"
+          ? cronService.enable(id, { approve: true })
+          : cronService.disable(id);
+      console.log(
+        ok
+          ? `  ✓ 任务 ${id} 已${action === "enable" ? "启用" : "禁用"}`
+          : `  ✗ 任务 ${id} 不存在`,
+      );
+      return true;
+    }
+
+    console.log("  用法: /cron [list|logs|enable <id>|disable <id>|stopAll]");
     return true;
   };
   return [handler];

@@ -5,7 +5,7 @@
       "name": "随机名言播报",
       "schedule": "every 30s",
       "scheduleType": "interval",
-      "enabled": true,
+      "enabled": false,
       "payload": {
         "type": "handler",
         "handler": "random-quote"
@@ -17,7 +17,7 @@
       "name": "随机古诗每10秒",
       "schedule": "every 10s",
       "scheduleType": "interval",
-      "enabled": true,
+      "enabled": false,
       "payload": {
         "type": "agent",
         "prompt": "输出一句随机的中国古典诗词（含作者与出处，如《静夜思》李白）。只输出诗词本身，不要任何解释或额外文字，每次尽量不重复。"

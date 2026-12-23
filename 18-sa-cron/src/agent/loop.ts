@@ -9,7 +9,7 @@ import {
   recordResult,
   resetHistory,
 } from "./loop-detection.js";
-import { calculateDelay, isRetryable, sleep } from "./retry.js";
+import { calculateDelay, isRetryable } from "./retry.js";
 
 export interface BudgetState {
   used: number;
@@ -21,10 +21,39 @@ export interface AgentLoopContextOptions {
   tracker?: TokenTracker;
   usageTracker?: UsageTracker;
   defenseConfig?: DefenseConfig;
+  abortSignal?: AbortSignal;
 }
 
 const MAX_STEPS = 30;
 const MAX_RETRIES = 3;
+
+function getAbortError(signal: AbortSignal): Error {
+  const reason = signal.reason;
+  if (reason instanceof Error) return reason;
+  return new Error(typeof reason === "string" && reason ? reason : "任务已取消");
+}
+
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) throw getAbortError(signal);
+}
+
+function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(getAbortError(signal));
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(getAbortError(signal!));
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
 
 export async function agentLoop(
   model: any,
@@ -38,6 +67,7 @@ export async function agentLoop(
   resetHistory();
 
   while (step < MAX_STEPS) {
+    throwIfAborted(contextOpts?.abortSignal);
     step++;
     console.log(`\n--- Step ${step} ---`);
 
@@ -85,6 +115,7 @@ export async function agentLoop(
           tools,
           messages: modelMessages,
           maxRetries: 0,
+          abortSignal: contextOpts?.abortSignal,
           onError: ({ error }) => {
             lastStreamError = error;
             console.log(error);
@@ -142,13 +173,16 @@ export async function agentLoop(
         break;
       } catch (error) {
         console.log("🚀 ~ agentLoop ~ error:", error);
+        if (contextOpts?.abortSignal?.aborted) {
+          throw getAbortError(contextOpts.abortSignal);
+        }
         const rootError = lastStreamError ?? error;
         if (attempt > MAX_RETRIES || !isRetryable(rootError)) throw rootError;
         const delay = calculateDelay(attempt);
         console.log(
           `  [重试] 第 ${attempt}/${MAX_RETRIES} 次失败，${delay}ms 后重试...`,
         );
-        await sleep(delay);
+        await sleepWithAbort(delay, contextOpts?.abortSignal);
         hasToolCall = false;
         fullText = "";
         shouldBreak = false;

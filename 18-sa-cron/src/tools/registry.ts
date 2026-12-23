@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import { resolve, sep } from "node:path";
 import { jsonSchema } from "ai";
 import { MCPClient, MockMCPClient } from "./mcp-client";
 import { SDKMCPClient } from "./mcp-sdk-client";
@@ -36,6 +38,7 @@ export class ToolRegistry {
   private activeProfile: string = "full";
   private discoveredTools = new Set<string>();
   private currentRole: Role = "owner";
+  private roleStorage = new AsyncLocalStorage<Role>();
   private hookPipeline?: HookPipeline;
 
   register(...tools: ToolDefinition[]): void {
@@ -106,11 +109,23 @@ export class ToolRegistry {
 
       const toolName = tool.name;
       const hookPipeline = registry.hookPipeline;
+      const generationRole = registry.getRole();
 
       result[tool.name] = {
         description: tool.description,
         inputSchema: jsonSchema(tool.parameters as any),
         execute: async (input: any) => {
+          // 角色在工具生成时已固定，执行前再次校验，防止角色切换或作用域丢失导致越权
+          if (!canUseTool(generationRole, toolName)) {
+            return `[拒绝执行] 当前角色 ${generationRole} 无权使用工具 ${toolName}`;
+          }
+          if (
+            (toolName === "write_file" || toolName === "edit_file") &&
+            registry.isCronStorePath(input?.path)
+          ) {
+            return `[拒绝执行] 禁止通过文件工具修改 .cron 存储，请使用受控的 cron 管理接口`;
+          }
+
           // bash 风险检测
           if (toolName === "bash" && input?.commands) {
             const risk = classifyBashCommand(input.command);
@@ -222,7 +237,25 @@ export class ToolRegistry {
   }
 
   getRole(): Role {
-    return this.currentRole;
+    return this.roleStorage.getStore() ?? this.currentRole;
+  }
+
+  runWithRole<T>(role: Role, fn: () => T): T {
+    return this.roleStorage.run(role, fn);
+  }
+
+  private isCronStorePath(path: unknown): boolean {
+    if (typeof path !== "string" || !path.trim()) return false;
+    const cronDir = resolve(".cron");
+    const target = resolve(path);
+    const normalize = (p: string) =>
+      process.platform === "win32" ? p.toLowerCase() : p;
+    const normalizedTarget = normalize(target);
+    const normalizedDir = normalize(cronDir);
+    return (
+      normalizedTarget === normalizedDir ||
+      normalizedTarget.startsWith(normalizedDir + sep)
+    );
   }
 
   searchTools(query: string): ToolDefinition[] {
@@ -258,7 +291,7 @@ export class ToolRegistry {
         return false;
       }
 
-      if (!canUseTool(this.currentRole, tool.name)) {
+      if (!canUseTool(this.getRole(), tool.name)) {
         return false;
       }
 
