@@ -1,7 +1,6 @@
 import { createModel } from "./model.js";
 import { type ModelMessage } from "ai";
 import "dotenv/config";
-import { createInterface } from "node:readline";
 import { agentLoop, BudgetState } from "./agent/loop.js";
 import { contextCommands } from "./commands/context.js";
 import { debugCommands } from "./commands/debug.js";
@@ -35,6 +34,7 @@ import { CronService } from "./cron/service.js";
 import { createCronTool } from "./tools/cron-tool.js";
 import { createCronCommands } from "./commands/cron.js";
 import { HookPipeline } from "./security/hook.js";
+import { createInteractiveTerminal } from "./terminal/split-output.js";
 
 const budget: BudgetState = { used: 0, limit: 320000 };
 const tracker = new UsageTracker(".usage/today.jsonl");
@@ -158,7 +158,8 @@ async function main() {
     .pipe("skillContext", () => skillLoader.buildPromptSection())
     .pipe("sessionContext", sessionContext());
 
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const terminal = createInteractiveTerminal();
+  const rl = terminal.rl;
 
   function makePromptCtx() {
     return {
@@ -182,11 +183,14 @@ async function main() {
   }
 
   function ask() {
+    terminal.beginPrompt();
     rl.question("\nYou: ", async (input) => {
+      terminal.endPrompt();
       const trimmed = input.trim();
       if (!trimmed || trimmed === "exit") {
         console.log("Bye!");
         await registry.closeAllMCP();
+        terminal.restore();
         rl.close();
         return;
       }

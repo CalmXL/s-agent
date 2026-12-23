@@ -34,7 +34,23 @@ export function createCronCommands(cronService: CronService): CommandHandler[] {
       return true;
     }
 
-    console.log("  用法: /cron [list|logs]");
+    const [action, id] = sub.split(/\s+/);
+    if (action === "enable" || action === "disable") {
+      if (!id) {
+        console.log(`  用法: /cron ${action} <id>`);
+        return true;
+      }
+      const ok =
+        action === "enable" ? cronService.enable(id) : cronService.disable(id);
+      console.log(
+        ok
+          ? `  ✓ 任务 ${id} 已${action === "enable" ? "启用" : "禁用"}`
+          : `  ✗ 任务 ${id} 不存在`,
+      );
+      return true;
+    }
+
+    console.log("  用法: /cron [list|logs|enable <id>|disable <id>]");
     return true;
   };
   return [handler];
