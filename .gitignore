@@ -9,6 +9,7 @@ out/
 .nuxt/
 .output/
 .sessions/
+.ua/
 
 # 缓存与测试覆盖率
 .cache/
