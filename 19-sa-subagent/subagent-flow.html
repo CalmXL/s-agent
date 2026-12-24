@@ -1,0 +1,2129 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>19-sa-subagent · Sub-Agent 调用全链路动态流程图</title>
+  <style>
+    :root {
+      --bg-canvas: #090d14;
+      --bg-panel: #101622;
+      --bg-panel-elevated: #151d2d;
+      --bg-code: #0b1019;
+      --border-subtle: rgba(148, 163, 184, 0.14);
+      --border-strong: rgba(148, 163, 184, 0.28);
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+
+      --accent-cyan: #22d3ee;
+      --accent-amber: #f59e0b;
+      --accent-emerald: #10b981;
+      --accent-magenta: #e879f9;
+      --accent-rose: #f43f5e;
+      --accent-blue: #60a5fa;
+
+      --glow-cyan: rgba(34, 211, 238, 0.28);
+      --glow-amber: rgba(245, 158, 11, 0.25);
+      --glow-emerald: rgba(16, 185, 129, 0.25);
+      --glow-rose: rgba(244, 63, 94, 0.28);
+
+      --font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+      --font-mono: "JetBrains Mono", "Fira Code", "Cascadia Code", Consolas, monospace;
+      --radius-lg: 14px;
+      --radius-md: 10px;
+      --radius-sm: 6px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg-canvas);
+      background-image:
+        radial-gradient(circle at 15% 10%, rgba(34, 211, 238, 0.08), transparent 40%),
+        radial-gradient(circle at 85% 90%, rgba(232, 121, 249, 0.06), transparent 42%),
+        radial-gradient(rgba(148, 163, 184, 0.12) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 24px 24px;
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      min-height: 100vh;
+      line-height: 1.6;
+      overflow-x: hidden;
+    }
+
+    /* Header */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 14px 24px;
+      background: rgba(9, 13, 20, 0.86);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, rgba(34, 211, 238, 0.2), rgba(96, 165, 250, 0.15));
+      border: 1px solid rgba(34, 211, 238, 0.4);
+      color: var(--accent-cyan);
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 13px;
+      letter-spacing: -0.5px;
+      box-shadow: 0 0 18px rgba(34, 211, 238, 0.18);
+    }
+
+    .brand-title h1 {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .brand-title p {
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .tag-pill {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(34, 211, 238, 0.12);
+      border: 1px solid rgba(34, 211, 238, 0.3);
+      color: var(--accent-cyan);
+    }
+
+    /* Scenario Switcher */
+    .scenario-tabs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-panel);
+      padding: 4px;
+      border-radius: 10px;
+      border: 1px solid var(--border-subtle);
+    }
+
+    .scenario-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 500;
+      padding: 6px 12px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .scenario-btn:hover {
+      color: var(--text-primary);
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .scenario-btn.active {
+      background: rgba(34, 211, 238, 0.15);
+      color: var(--accent-cyan);
+      box-shadow: inset 0 0 0 1px rgba(34, 211, 238, 0.35);
+    }
+
+    /* Controls */
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn {
+      border: 1px solid var(--border-strong);
+      background: var(--bg-panel-elevated);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 500;
+      padding: 7px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.18s ease;
+    }
+
+    .btn:hover:not(:disabled) {
+      border-color: var(--accent-cyan);
+      color: var(--accent-cyan);
+      transform: translateY(-1px);
+    }
+
+    .btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #0891b2, #2563eb);
+      border-color: rgba(34, 211, 238, 0.5);
+      color: #fff;
+      box-shadow: 0 4px 14px rgba(8, 145, 178, 0.3);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      filter: brightness(1.12);
+      color: #fff;
+    }
+
+    .speed-select {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      padding: 6px 8px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    /* Main Workspace Layout */
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) minmax(380px, 1fr);
+      gap: 18px;
+      padding: 18px 24px 28px;
+      max-width: 1720px;
+      margin: 0 auto;
+      align-items: start;
+    }
+
+    @media (max-width: 1180px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* Left: Flow Canvas */
+    .canvas-card {
+      background: rgba(16, 22, 34, 0.9);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.42);
+    }
+
+    .canvas-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--border-subtle);
+      background: rgba(21, 29, 45, 0.65);
+    }
+
+    .canvas-header-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+
+    /* Telemetry Strip */
+    .telemetry-bar {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      padding: 12px 18px;
+      background: rgba(11, 16, 25, 0.72);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    @media (max-width: 720px) {
+      .telemetry-bar {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .metric-box {
+      background: rgba(21, 29, 45, 0.65);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 8px 11px;
+      transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .metric-box.highlight {
+      border-color: rgba(34, 211, 238, 0.5);
+      box-shadow: 0 0 14px rgba(34, 211, 238, 0.14);
+    }
+
+    .metric-box.warn {
+      border-color: rgba(245, 158, 11, 0.55);
+      box-shadow: 0 0 14px rgba(245, 158, 11, 0.15);
+    }
+
+    .metric-box.danger {
+      border-color: rgba(244, 63, 94, 0.55);
+      box-shadow: 0 0 14px rgba(244, 63, 94, 0.16);
+    }
+
+    .metric-label {
+      font-size: 11px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 2px;
+    }
+
+    .metric-value {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Interactive Diagram Container */
+    .diagram-wrap {
+      position: relative;
+      padding: 16px;
+      overflow-x: auto;
+    }
+
+    svg.flow-svg {
+      width: 100%;
+      min-width: 760px;
+      height: auto;
+      display: block;
+      user-select: none;
+    }
+
+    /* SVG Styling */
+    .lane-bg {
+      fill: rgba(15, 23, 42, 0.55);
+      stroke: rgba(148, 163, 184, 0.12);
+      stroke-width: 1;
+      rx: 10;
+    }
+
+    .lane-label {
+      fill: #64748b;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+      font-family: var(--font-mono);
+    }
+
+    .edge-path {
+      fill: none;
+      stroke: rgba(148, 163, 184, 0.22);
+      stroke-width: 2;
+      transition: stroke 0.3s ease, stroke-width 0.3s ease, opacity 0.3s ease;
+    }
+
+    .edge-path.visited {
+      stroke: rgba(34, 211, 238, 0.45);
+    }
+
+    .edge-path.active {
+      stroke: var(--accent-cyan);
+      stroke-width: 2.8;
+      filter: drop-shadow(0 0 6px rgba(34, 211, 238, 0.65));
+      stroke-dasharray: 7 5;
+      animation: dashFlow 0.85s linear infinite;
+    }
+
+    .edge-path.active-amber {
+      stroke: var(--accent-amber);
+      stroke-width: 2.8;
+      filter: drop-shadow(0 0 6px rgba(245, 158, 11, 0.65));
+      stroke-dasharray: 7 5;
+      animation: dashFlow 0.85s linear infinite;
+    }
+
+    .edge-path.active-emerald {
+      stroke: var(--accent-emerald);
+      stroke-width: 2.8;
+      filter: drop-shadow(0 0 6px rgba(16, 185, 129, 0.65));
+      stroke-dasharray: 7 5;
+      animation: dashFlow 0.85s linear infinite;
+    }
+
+    .edge-path.active-rose {
+      stroke: var(--accent-rose);
+      stroke-width: 2.8;
+      filter: drop-shadow(0 0 6px rgba(244, 63, 94, 0.65));
+      stroke-dasharray: 7 5;
+      animation: dashFlow 0.85s linear infinite;
+    }
+
+    @keyframes dashFlow {
+      to {
+        stroke-dashoffset: -24;
+      }
+    }
+
+    .flow-node {
+      cursor: pointer;
+      transition: transform 0.2s ease;
+    }
+
+    .flow-node rect.node-box {
+      fill: #121a29;
+      stroke: rgba(148, 163, 184, 0.24);
+      stroke-width: 1.4;
+      rx: 10;
+      transition: all 0.25s ease;
+    }
+
+    .flow-node:hover rect.node-box {
+      stroke: rgba(34, 211, 238, 0.7);
+      fill: #162136;
+    }
+
+    .flow-node.visited rect.node-box {
+      stroke: rgba(34, 211, 238, 0.42);
+      fill: #131e30;
+    }
+
+    .flow-node.active rect.node-box {
+      fill: #15253b;
+      stroke: var(--accent-cyan);
+      stroke-width: 2.2;
+      filter: drop-shadow(0 0 12px rgba(34, 211, 238, 0.35));
+    }
+
+    .flow-node.active-amber rect.node-box {
+      fill: #241d12;
+      stroke: var(--accent-amber);
+      stroke-width: 2.2;
+      filter: drop-shadow(0 0 12px rgba(245, 158, 11, 0.35));
+    }
+
+    .flow-node.active-emerald rect.node-box {
+      fill: #0f2620;
+      stroke: var(--accent-emerald);
+      stroke-width: 2.2;
+      filter: drop-shadow(0 0 12px rgba(16, 185, 129, 0.35));
+    }
+
+    .flow-node.active-rose rect.node-box {
+      fill: #28131d;
+      stroke: var(--accent-rose);
+      stroke-width: 2.2;
+      filter: drop-shadow(0 0 12px rgba(244, 63, 94, 0.38));
+    }
+
+    .node-step-num {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      fill: var(--accent-cyan);
+    }
+
+    .node-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      fill: #f1f5f9;
+    }
+
+    .node-sub {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      fill: #94a3b8;
+    }
+
+    .pulse-ring {
+      fill: none;
+      stroke: var(--accent-cyan);
+      stroke-width: 2;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .flow-node.active .pulse-ring {
+      animation: nodePulse 1.6s ease-out infinite;
+    }
+
+    @keyframes nodePulse {
+      0% { opacity: 0.75; stroke-width: 2.5; }
+      100% { opacity: 0; stroke-width: 8; }
+    }
+
+    /* Timeline Strip inside Canvas */
+    .timeline-strip {
+      display: flex;
+      gap: 6px;
+      padding: 12px 18px 16px;
+      border-top: 1px solid var(--border-subtle);
+      overflow-x: auto;
+      background: rgba(11, 16, 25, 0.65);
+    }
+
+    .step-chip {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-panel);
+      color: var(--text-secondary);
+      font-size: 11.5px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .step-chip:hover {
+      border-color: var(--border-strong);
+      color: var(--text-primary);
+    }
+
+    .step-chip.visited {
+      border-color: rgba(34, 211, 238, 0.3);
+      color: #cbd5e1;
+    }
+
+    .step-chip.active {
+      background: rgba(34, 211, 238, 0.16);
+      border-color: var(--accent-cyan);
+      color: #fff;
+      font-weight: 600;
+    }
+
+    .step-chip .num {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--accent-cyan);
+    }
+
+    /* Right: Inspector Panel */
+    .inspector-card {
+      background: rgba(16, 22, 34, 0.94);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.42);
+      position: sticky;
+      top: 76px;
+    }
+
+    .inspector-head {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border-subtle);
+      background: linear-gradient(180deg, rgba(21, 29, 45, 0.9), rgba(16, 22, 34, 0.7));
+    }
+
+    .step-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .step-badge {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(34, 211, 238, 0.15);
+      color: var(--accent-cyan);
+      border: 1px solid rgba(34, 211, 238, 0.35);
+    }
+
+    .step-badge.amber {
+      background: rgba(245, 158, 11, 0.16);
+      color: var(--accent-amber);
+      border-color: rgba(245, 158, 11, 0.38);
+    }
+
+    .step-badge.emerald {
+      background: rgba(16, 185, 129, 0.16);
+      color: var(--accent-emerald);
+      border-color: rgba(16, 185, 129, 0.38);
+    }
+
+    .step-badge.rose {
+      background: rgba(244, 63, 94, 0.16);
+      color: var(--accent-rose);
+      border-color: rgba(244, 63, 94, 0.38);
+    }
+
+    .file-loc {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-secondary);
+      background: rgba(255, 255, 255, 0.04);
+      padding: 3px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border-subtle);
+    }
+
+    .inspector-title {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 4px;
+    }
+
+    .inspector-subtitle {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+    }
+
+    .inspector-body {
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      max-height: calc(100vh - 210px);
+      overflow-y: auto;
+    }
+
+    .section-block {
+      background: rgba(11, 16, 25, 0.55);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 13px 15px;
+    }
+
+    .section-label {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      margin-bottom: 8px;
+    }
+
+    .section-label.what { color: var(--accent-cyan); }
+    .section-label.why { color: var(--accent-amber); }
+    .section-label.code { color: var(--accent-emerald); }
+    .section-label.state { color: var(--accent-magenta); }
+
+    .bullet-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      font-size: 13px;
+      color: #dbe4f0;
+    }
+
+    .bullet-list li {
+      position: relative;
+      padding-left: 16px;
+    }
+
+    .bullet-list li::before {
+      content: "▸";
+      position: absolute;
+      left: 0;
+      color: var(--accent-cyan);
+      font-size: 12px;
+    }
+
+    .purpose-box {
+      font-size: 13px;
+      color: #e2e8f0;
+      line-height: 1.65;
+    }
+
+    .purpose-box strong {
+      color: #fde68a;
+      font-weight: 600;
+    }
+
+    .code-block {
+      background: var(--bg-code);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      border-radius: 8px;
+      padding: 11px 13px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      line-height: 1.55;
+      color: #cbd5e1;
+      overflow-x: auto;
+      white-space: pre;
+    }
+
+    .kw { color: #c084fc; }
+    .fn { color: #38bdf8; }
+    .str { color: #34d399; }
+    .num-lit { color: #fbbf24; }
+    .cmt { color: #64748b; font-style: italic; }
+
+    /* Live Simulated Sub-Agent Runs Box */
+    .runs-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+    }
+
+    .run-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 9px;
+      border-radius: 6px;
+      background: rgba(21, 29, 45, 0.7);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .run-status {
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 10.5px;
+      font-weight: 700;
+    }
+
+    .run-status.running { background: rgba(34, 211, 238, 0.16); color: var(--accent-cyan); }
+    .run-status.completed { background: rgba(16, 185, 129, 0.18); color: var(--accent-emerald); }
+    .run-status.error { background: rgba(244, 63, 94, 0.18); color: var(--accent-rose); }
+    .run-status.rejected { background: rgba(245, 158, 11, 0.18); color: var(--accent-amber); }
+
+    /* Bottom Architecture Insights Section */
+    .insights-section {
+      max-width: 1720px;
+      margin: 0 auto;
+      padding: 0 24px 40px;
+    }
+
+    .insights-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+
+    .insights-header h2 {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .insights-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 14px;
+    }
+
+    .insight-card {
+      background: rgba(16, 22, 34, 0.85);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 15px 16px;
+      transition: border-color 0.2s ease, transform 0.2s ease;
+    }
+
+    .insight-card:hover {
+      border-color: rgba(34, 211, 238, 0.4);
+      transform: translateY(-2px);
+    }
+
+    .insight-card h3 {
+      font-size: 13.5px;
+      font-weight: 700;
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--text-primary);
+    }
+
+    .insight-card p {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      line-height: 1.6;
+    }
+
+    .insight-card code {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--accent-cyan);
+      background: rgba(34, 211, 238, 0.08);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+
+    .kbd-hint {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+    }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.25);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">SA19</div>
+      <div class="brand-title">
+        <h1>
+          19-sa-subagent · Sub-Agent 调用全链路动态图
+          <span class="tag-pill">源码级映射</span>
+        </h1>
+        <p>覆盖初始化装配 → 提示词引导 → 工具网关独占锁 → 并发调度 → 无锁隔离执行 → 摘要回传与兜底降级</p>
+      </div>
+    </div>
+
+    <div class="scenario-tabs" role="tablist" aria-label="场景切换">
+      <button class="scenario-btn active" data-scenario="parallel">⚡ 并行调研 (tasks[])</button>
+      <button class="scenario-btn" data-scenario="single">🎯 单任务委派 (task)</button>
+      <button class="scenario-btn" data-scenario="guard">🛡️ 限流与超时降级</button>
+    </div>
+
+    <div class="controls">
+      <button class="btn" id="btnPrev" title="上一步 (←)">← 上一步</button>
+      <button class="btn btn-primary" id="btnPlay" title="自动播放/暂停 (Space)">▶ 自动演示</button>
+      <button class="btn" id="btnNext" title="下一步 (→)">下一步 →</button>
+      <button class="btn" id="btnReset" title="重置到第 1 步">↺</button>
+      <select class="speed-select" id="speedSelect" title="播放速度">
+        <option value="2800">0.7x</option>
+        <option value="1900" selected>1.0x</option>
+        <option value="1100">1.8x</option>
+      </select>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Left Column: Interactive Flow Canvas -->
+    <section class="canvas-card">
+      <div class="canvas-header">
+        <div class="canvas-header-left">
+          <span>执行拓扑与泳道流转</span>
+          <span class="kbd-hint">快捷键：← / → 切步 · Space 播放 · 点击节点跳转</span>
+        </div>
+        <div class="legend">
+          <span class="legend-item"><span class="dot" style="background:var(--accent-cyan)"></span>主链路活跃</span>
+          <span class="legend-item"><span class="dot" style="background:var(--accent-amber)"></span>锁 / 校验 / 治理</span>
+          <span class="legend-item"><span class="dot" style="background:var(--accent-emerald)"></span>子 Agent 执行 / 回传</span>
+          <span class="legend-item"><span class="dot" style="background:var(--accent-rose)"></span>限流 / 超时降级</span>
+        </div>
+      </div>
+
+      <!-- Real-time Telemetry Strip -->
+      <div class="telemetry-bar">
+        <div class="metric-box" id="mParentCtx">
+          <div class="metric-label">父 Agent 上下文</div>
+          <div class="metric-value" id="valParentCtx">1 msg (干净)</div>
+        </div>
+        <div class="metric-box" id="mLock">
+          <div class="metric-label">ToolRegistry 读写锁</div>
+          <div class="metric-value" id="valLock">UNLOCKED</div>
+        </div>
+        <div class="metric-box" id="mConc">
+          <div class="metric-label">子 Agent 活跃并发</div>
+          <div class="metric-value" id="valConc">0 / 3 (depth=0)</div>
+        </div>
+        <div class="metric-box" id="mChildTools">
+          <div class="metric-label">子 Agent 工具集</div>
+          <div class="metric-value" id="valChildTools">未构建</div>
+        </div>
+      </div>
+
+      <!-- SVG Interactive Flowchart -->
+      <div class="diagram-wrap">
+        <svg class="flow-svg" viewBox="0 0 920 675" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arrow-dim" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="rgba(148,163,184,0.35)" />
+            </marker>
+            <marker id="arrow-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#22d3ee" />
+            </marker>
+            <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b" />
+            </marker>
+            <marker id="arrow-emerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#10b981" />
+            </marker>
+            <marker id="arrow-rose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#f43f5e" />
+            </marker>
+          </defs>
+
+          <!-- Swimlanes -->
+          <rect class="lane-bg" x="12" y="12" width="896" height="122" />
+          <text class="lane-label" x="26" y="32">LAYER 1 · 入口装配与提示词引导 (src/index.ts · prompt-builder.ts)</text>
+
+          <rect class="lane-bg" x="12" y="148" width="896" height="140" />
+          <text class="lane-label" x="26" y="168">LAYER 2 · 父 AGENT 循环与工具安全网关 (agent/loop.ts · tools/registry.ts · spawn-tools.ts)</text>
+
+          <rect class="lane-bg" x="12" y="302" width="896" height="142" />
+          <text class="lane-label" x="26" y="322">LAYER 3 · 并发调度与生命周期治理 (agents/spawn.ts · agents/registry.ts)</text>
+
+          <rect class="lane-bg" x="12" y="458" width="896" height="204" />
+          <text class="lane-label" x="26" y="478">LAYER 4 · 独立上下文沙箱执行 · 摘要回传 · 可观测性 (spawnAgent ReAct Loop · commands/agent.ts)</text>
+
+          <!-- Edges -->
+          <path id="edge-1-2" class="edge-path" d="M 272 82 L 326 82" marker-end="url(#arrow-dim)" />
+          <path id="edge-2-3" class="edge-path" d="M 582 82 L 636 82" marker-end="url(#arrow-dim)" />
+          <path id="edge-3-4" class="edge-path" d="M 760 116 C 760 144, 150 144, 150 184" marker-end="url(#arrow-dim)" />
+          <path id="edge-4-5" class="edge-path" d="M 272 228 L 326 228" marker-end="url(#arrow-dim)" />
+          <path id="edge-5-6" class="edge-path" d="M 582 228 L 636 228" marker-end="url(#arrow-dim)" />
+          <path id="edge-6-7" class="edge-path" d="M 760 272 C 760 296, 150 296, 150 338" marker-end="url(#arrow-dim)" />
+          <path id="edge-7-8" class="edge-path" d="M 272 384 L 326 384" marker-end="url(#arrow-dim)" />
+          <path id="edge-8-9" class="edge-path" d="M 582 384 L 636 384" marker-end="url(#arrow-dim)" />
+          <path id="edge-9-10" class="edge-path" d="M 760 428 C 760 452, 150 452, 150 498" marker-end="url(#arrow-dim)" />
+          <path id="edge-10-11" class="edge-path" d="M 272 544 L 326 544" marker-end="url(#arrow-dim)" />
+          <path id="edge-11-12" class="edge-path" d="M 582 544 L 636 544" marker-end="url(#arrow-dim)" />
+
+          <!-- Return loop arc from Node 11 back up to Node 5/4 (summary returns to parent) -->
+          <path id="edge-return" class="edge-path" d="M 454 590 C 454 642, 886 642, 886 228 C 886 176, 540 170, 500 184" marker-end="url(#arrow-dim)" />
+
+          <!-- Nodes Row 1 -->
+          <g class="flow-node" id="node-1" data-step="0">
+            <rect class="pulse-ring" x="28" y="46" width="244" height="72" rx="10" />
+            <rect class="node-box" x="28" y="46" width="244" height="72" />
+            <text class="node-step-num" x="42" y="65">STEP 01 · 初始化装配</text>
+            <text class="node-title" x="42" y="85">SubAgentRegistry &amp; 注册工具</text>
+            <text class="node-sub" x="42" y="103">index.ts:116-131 · depth=1, conc=3</text>
+          </g>
+
+          <g class="flow-node" id="node-2" data-step="1">
+            <rect class="pulse-ring" x="328" y="46" width="254" height="72" rx="10" />
+            <rect class="node-box" x="328" y="46" width="254" height="72" />
+            <text class="node-step-num" x="342" y="65">STEP 02 · 提示词引导</text>
+            <text class="node-title" x="342" y="85">PromptBuilder 注入并行策略</text>
+            <text class="node-sub" x="342" y="103">prompt-builder.ts:61-66 · toolGuide()</text>
+          </g>
+
+          <g class="flow-node" id="node-3" data-step="2">
+            <rect class="pulse-ring" x="638" y="46" width="244" height="72" rx="10" />
+            <rect class="node-box" x="638" y="46" width="244" height="72" />
+            <text class="node-step-num" x="652" y="65">STEP 03 · 用户提问入队</text>
+            <text class="node-title" x="652" y="85">进入父 Agent Loop</text>
+            <text class="node-sub" x="652" y="103">index.ts:249-263 · ask() → agentLoop</text>
+          </g>
+
+          <!-- Nodes Row 2 -->
+          <g class="flow-node" id="node-4" data-step="3">
+            <rect class="pulse-ring" x="28" y="186" width="244" height="84" rx="10" />
+            <rect class="node-box" x="28" y="186" width="244" height="84" />
+            <text class="node-step-num" x="42" y="206">STEP 04 · 父 LLM 决策</text>
+            <text class="node-title" x="42" y="227">streamText 发起 spawn_agent</text>
+            <text class="node-sub" x="42" y="246">agent/loop.ts:103-155 · tool-call</text>
+            <text class="node-sub" x="42" y="261">循环检测 detect() + recordCall()</text>
+          </g>
+
+          <g class="flow-node" id="node-5" data-step="4">
+            <rect class="pulse-ring" x="328" y="186" width="254" height="84" rx="10" />
+            <rect class="node-box" x="328" y="186" width="254" height="84" />
+            <text class="node-step-num" x="342" y="206">STEP 05 · 工具安全网关</text>
+            <text class="node-title" x="342" y="227">RBAC · Hooks · 获取独占锁</text>
+            <text class="node-sub" x="342" y="246">tools/registry.ts:98-183</text>
+            <text class="node-sub" x="342" y="261">isConcurrencySafe=false → Exclusive</text>
+          </g>
+
+          <g class="flow-node" id="node-6" data-step="5">
+            <rect class="pulse-ring" x="638" y="186" width="244" height="84" rx="10" />
+            <rect class="node-box" x="638" y="186" width="244" height="84" />
+            <text class="node-step-num" x="652" y="206">STEP 06 · 工具路由分发</text>
+            <text class="node-title" x="652" y="227">spawn_agent.execute 路由</text>
+            <text class="node-sub" x="652" y="246">tools/spawn-tools.ts:28-44</text>
+            <text class="node-sub" x="652" y="261">tasks[] → 并行 / task → 单次</text>
+          </g>
+
+          <!-- Nodes Row 3 -->
+          <g class="flow-node" id="node-7" data-step="6">
+            <rect class="pulse-ring" x="28" y="340" width="244" height="88" rx="10" />
+            <rect class="node-box" x="28" y="340" width="244" height="88" />
+            <text class="node-step-num" x="42" y="360">STEP 07 · 并发闸门</text>
+            <text class="node-title" x="42" y="381">spawnParallel 槽位切片</text>
+            <text class="node-sub" x="42" y="400">agents/spawn.ts:136-163</text>
+            <text class="node-sub" x="42" y="415">available = maxConc - active</text>
+          </g>
+
+          <g class="flow-node" id="node-8" data-step="7">
+            <rect class="pulse-ring" x="328" y="340" width="254" height="88" rx="10" />
+            <rect class="node-box" x="328" y="340" width="254" height="88" />
+            <text class="node-step-num" x="342" y="360">STEP 08 · 准入与登记</text>
+            <text class="node-title" x="342" y="381">canSpawn 校验 &amp; register</text>
+            <text class="node-sub" x="342" y="400">agents/registry.ts:16-31</text>
+            <text class="node-sub" x="342" y="415">depth&lt;1 · conc&lt;3 · id=sub-N-xxxx</text>
+          </g>
+
+          <g class="flow-node" id="node-9" data-step="8">
+            <rect class="pulse-ring" x="638" y="340" width="244" height="88" rx="10" />
+            <rect class="node-box" x="638" y="340" width="244" height="88" />
+            <text class="node-step-num" x="652" y="360">STEP 09 · 沙箱环境构建</text>
+            <text class="node-title" x="652" y="381">隔离消息 + 无锁工具导出</text>
+            <text class="node-sub" x="652" y="400">agents/spawn.ts:51-68</text>
+            <text class="node-sub" x="652" y="415">toAISDKFormatUnlocked(exclude)</text>
+          </g>
+
+          <!-- Nodes Row 4 -->
+          <g class="flow-node" id="node-10" data-step="9">
+            <rect class="pulse-ring" x="28" y="500" width="244" height="90" rx="10" />
+            <rect class="node-box" x="28" y="500" width="244" height="90" />
+            <text class="node-step-num" x="42" y="520">STEP 10 · 子 Agent ReAct 循环</text>
+            <text class="node-title" x="42" y="541">独立 streamText 多步探索</text>
+            <text class="node-sub" x="42" y="560">agents/spawn.ts:70-98 · maxSteps=30</text>
+            <text class="node-sub" x="42" y="575">parallelToolCalls · 末步强制总结</text>
+          </g>
+
+          <g class="flow-node" id="node-11" data-step="10">
+            <rect class="pulse-ring" x="328" y="500" width="254" height="90" rx="10" />
+            <rect class="node-box" x="328" y="500" width="254" height="90" />
+            <text class="node-step-num" x="342" y="520">STEP 11 · 收敛回传与释锁</text>
+            <text class="node-title" x="342" y="541">提取结论 / 降级 · 截断回传父级</text>
+            <text class="node-sub" x="342" y="560">spawn.ts:103-134 · registry.ts:161</text>
+            <text class="node-sub" x="342" y="575">complete/fail · truncateResult(3000)</text>
+          </g>
+
+          <g class="flow-node" id="node-12" data-step="11">
+            <rect class="pulse-ring" x="638" y="500" width="244" height="90" rx="10" />
+            <rect class="node-box" x="638" y="500" width="244" height="90" />
+            <text class="node-step-num" x="652" y="520">STEP 12 · 父级汇总 &amp; 观测</text>
+            <text class="node-title" x="652" y="541">父 LLM 综合回答 · /agents 审计</text>
+            <text class="node-sub" x="652" y="560">agent/loop.ts:196 · commands/agent.ts</text>
+            <text class="node-sub" x="652" y="575">父上下文仅保留压缩结论</text>
+          </g>
+
+          <!-- Return label -->
+          <text x="678" y="635" fill="#10b981" font-family="var(--font-mono)" font-size="10.5" font-weight="600">
+            ▲ 仅压缩结论返回父级 tool-result（释放独占锁）
+          </text>
+        </svg>
+      </div>
+
+      <!-- Bottom Clickable Step Timeline -->
+      <div class="timeline-strip" id="timelineStrip"></div>
+    </section>
+
+    <!-- Right Column: Step Inspector -->
+    <aside class="inspector-card">
+      <div class="inspector-head">
+        <div class="step-meta">
+          <span class="step-badge" id="inspBadge">STEP 01 / 12</span>
+          <span class="file-loc" id="inspFile">src/index.ts:116-131</span>
+        </div>
+        <h2 class="inspector-title" id="inspTitle">初始化 SubAgentRegistry 与注册工具</h2>
+        <p class="inspector-subtitle" id="inspSubtitle">进程启动时装配子 Agent 治理中心、上下文工厂与工具定义</p>
+      </div>
+
+      <div class="inspector-body">
+        <div class="section-block">
+          <div class="section-label what">● 这一步做了什么 (What)</div>
+          <ul class="bullet-list" id="inspWhat"></ul>
+        </div>
+
+        <div class="section-block">
+          <div class="section-label why">◆ 对应什么作用 / 设计意图 (Why)</div>
+          <div class="purpose-box" id="inspWhy"></div>
+        </div>
+
+        <div class="section-block">
+          <div class="section-label state">◈ 当前运行时状态快照 (Live State)</div>
+          <div class="runs-list" id="inspState"></div>
+        </div>
+
+        <div class="section-block">
+          <div class="section-label code">⌘ 对应核心源码 (Source)</div>
+          <div class="code-block" id="inspCode"></div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Key Architectural Insights -->
+  <section class="insights-section">
+    <div class="insights-header">
+      <h2>🧠 源码级核心设计洞察（为什么这么写）</h2>
+      <span class="kbd-hint">基于 f:/i/s-agent/19-sa-subagent/src 实时分析</span>
+    </div>
+    <div class="insights-grid">
+      <article class="insight-card">
+        <h3>1. 为什么要有 <code>toAISDKFormatUnlocked()</code>？</h3>
+        <p>
+          <code>spawn_agent</code> 被标记为 <code>isConcurrencySafe: false</code>，父 Agent 调用它时会先拿走 <code>ToolRegistry</code> 的<strong>独占锁</strong>。
+          如果子 Agent 内部也调用常规的 <code>toAISDKFormat()</code>，每次工具调用都会等待父级释放独占锁，造成<strong>永久死锁</strong>。
+          因此源码专门提供了无锁导出 <code>toAISDKFormatUnlocked(EXCLUDED_TOOLS)</code> 供子 Agent 使用。
+        </p>
+      </article>
+
+      <article class="insight-card">
+        <h3>2. 双重递归防护（防止无限套娃）</h3>
+        <p>
+          第一层：子 Agent 导出工具时通过 <code>EXCLUDED_TOOLS = new Set(['spawn_agent'])</code> 直接摘除 <code>spawn_agent</code>，模型根本看不到该工具。<br/>
+          第二层：即使未来放开工具列表，<code>SubAgentRegistry.canSpawn(currentDepth)</code> 仍会校验 <code>currentDepth &gt;= maxSpawnDepth (1)</code> 硬拦截。
+        </p>
+      </article>
+
+      <article class="insight-card">
+        <h3>3. 上下文隔离与压缩回传</h3>
+        <p>
+          子 Agent 启动时创建全新数组 <code>messages = [{ role: 'user', content: request.task }]</code>，探索过程中的大量文件读取、搜索中间结果全部留在子上下文并随函数结束释放；
+          仅提取最后一条 <code>assistant</code> 文本，再经 <code>truncateResult(3000)</code>（Head 60% / Tail 40%）回传父级，父 Agent 上下文始终保持干净。
+        </p>
+      </article>
+
+      <article class="insight-card">
+        <h3>4. 末步强制总结 &amp; 超时部分降级</h3>
+        <p>
+          子 Agent 循环走到最后一步（<code>step === maxSteps</code>）时，自动注入强制总结提示并将 <code>toolChoice</code> 切换为 <code>'none'</code>，确保一定产出文字结论；
+          若触发 <code>AbortController</code> 超时，会反向检索已生成的 <code>assistant</code> 消息，优先返回 <code>[部分结果] ...</code> 避免白跑。
+        </p>
+      </article>
+    </div>
+  </section>
+
+  <script>
+    const SCENARIOS = {
+      parallel: {
+        name: "并行调研模式 (tasks[])",
+        userPrompt: "帮我对比 Hono、Fastify 和 Express 的性能和生态",
+        steps: [
+          {
+            nodeId: "node-1",
+            edgeId: null,
+            theme: "cyan",
+            badge: "STEP 01 / 12 · 装配",
+            file: "src/index.ts:116-142",
+            title: "初始化 SubAgentRegistry 与注册 spawn_agent",
+            subtitle: "启动阶段装配子 Agent 状态机、并发配额、上下文工厂与 /agents 观测命令",
+            what: [
+              "实例化 SubAgentRegistry({ maxSpawnDepth: 1, maxConcurrent: 3 })，设定最大嵌套深度 1、最大并发 3。",
+              "定义延迟求值函数 getSpawnCtx()，返回 { model, registry, agentRegistry, buildSystem, currentDepth: 0 }。",
+              "调用 registry.register(createSpawnTool(agentRegistry, getSpawnCtx)) 将 spawn_agent 注册进全局工具表。",
+              "向命令分发器注册 createAgentCommands(agentRegistry)，支持终端输入 /agents 查看运行历史。"
+            ],
+            why: "<strong>职责解耦与动态上下文注入：</strong>用 <code>getSpawnCtx()</code> 闭包而不是启动时写死静态值，确保每次派发子 Agent 时都能拿到最新的系统提示词（含动态加载的 Skill / Memory / RAG 上下文）与模型实例。",
+            telemetry: {
+              parentCtx: "0 msgs (初始化)",
+              lock: "UNLOCKED",
+              lockLevel: "",
+              conc: "0 / 3 (depth=0)",
+              concLevel: "",
+              childTools: "未创建"
+            },
+            runs: [
+              { label: "SubAgentRegistry", status: "completed", text: "maxDepth=1 · maxConcurrent=3 · runs=Map(0)" }
+            ],
+            code: `<span class="cmt">// src/index.ts:116-131</span>
+<span class="kw">const</span> agentRegistry = <span class="kw">new</span> <span class="fn">SubAgentRegistry</span>({
+  maxSpawnDepth: <span class="num-lit">1</span>,
+  maxConcurrent: <span class="num-lit">3</span>,
+});
+
+<span class="kw">function</span> <span class="fn">getSpawnCtx</span>(): SpawnContext {
+  <span class="kw">return</span> {
+    model, registry, agentRegistry,
+    buildSystem: () =&gt; builder.<span class="fn">build</span>(<span class="fn">makePromptCtx</span>()),
+    currentDepth: <span class="num-lit">0</span>,
+  };
+}
+registry.<span class="fn">register</span>(<span class="fn">createSpawnTool</span>(agentRegistry, getSpawnCtx));`
+          },
+          {
+            nodeId: "node-2",
+            edgeId: "edge-1-2",
+            theme: "cyan",
+            badge: "STEP 02 / 12 · 提示词引导",
+            file: "src/context/prompt-builder.ts:61-66",
+            title: "PromptBuilder 注入并行调研引导规则",
+            subtitle: "通过管道拼装 System Prompt，教会父 LLM 何时主动拆分子任务",
+            what: [
+              "PromptBuilder 依次执行 coreRules、toolGuide、deferredTools、memoryContext、ragContext、skillContext、sessionContext 管道。",
+              "其中 toolGuide() 明确告知模型：「涉及多个独立目标的调研、对比任务的时候，优先使用 spawn_agent 并行执行任务」。"
+            ],
+            why: "<strong>提升工具触发准确率：</strong>仅仅注册 <code>spawn_agent</code> 工具还不够，模型容易倾向于自己串行搜索。在 System Prompt 中给出明确的触发启发式规则，能让父 Agent 遇到多目标对比时果断拆分为并行子任务。",
+            telemetry: {
+              parentCtx: "System Prompt 已构建",
+              lock: "UNLOCKED",
+              lockLevel: "",
+              conc: "0 / 3 (depth=0)",
+              concLevel: "",
+              childTools: "未创建"
+            },
+            runs: [
+              { label: "toolGuide()", status: "completed", text: "已注入 spawn_agent 并行优先策略" }
+            ],
+            code: `<span class="cmt">// src/context/prompt-builder.ts:61-66</span>
+<span class="kw">export function</span> <span class="fn">toolGuide</span>(): PipeFn {
+  <span class="kw">return</span> (ctx) =&gt; {
+    <span class="kw">if</span> (ctx.toolCount === <span class="num-lit">0</span>) <span class="kw">return null</span>;
+    <span class="kw">return</span> <span class="str">\`你有 \${ctx.toolCount} 个工具可用... 涉及多个独立目标的调研、对比任务的时候，优先使用 spawn_agent 并行执行任务\`</span>;
+  };
+}`
+          },
+          {
+            nodeId: "node-3",
+            edgeId: "edge-2-3",
+            theme: "cyan",
+            badge: "STEP 03 / 12 · 入口触发",
+            file: "src/index.ts:249-263",
+            title: "用户发起多目标对比请求，进入父 Agent Loop",
+            subtitle: "用户输入：「帮我对比 Hono、Fastify 和 Express 的性能和生态」",
+            what: [
+              "将用户输入包装为 userMsg，压入父 Agent 的 messages 数组并记录时间戳、估算 Token、持久化到 SessionStore。",
+              "调用 builder.build(makePromptCtx()) 生成本轮最新系统提示词。",
+              "启动 agentLoop(model, registry, messages, currentSystem, budget, ...)。"
+            ],
+            why: "<strong>统一会话治理：</strong>父 Agent 掌握完整的对话历史、Token 预算（320,000）与回合后四级上下文压缩管线，负责统筹全局任务。",
+            telemetry: {
+              parentCtx: "1 msg (用户输入)",
+              lock: "UNLOCKED",
+              lockLevel: "",
+              conc: "0 / 3 (depth=0)",
+              concLevel: "",
+              childTools: "未创建"
+            },
+            runs: [
+              { label: "Parent Session", status: "running", text: "User: 对比 Hono / Fastify / Express" }
+            ],
+            code: `<span class="cmt">// src/index.ts:249-263</span>
+<span class="kw">const</span> userMsg: ModelMessage = { role: <span class="str">"user"</span>, content: trimmed };
+messages.<span class="fn">push</span>(userMsg);
+<span class="kw">const</span> currentSystem = builder.<span class="fn">build</span>(<span class="fn">makePromptCtx</span>());
+<span class="kw">await</span> <span class="fn">agentLoop</span>(model, registry, messages, currentSystem, budget, {
+  timestamps: contextState.timestamps,
+  tracker: contextState.tracker,
+  usageTracker: tracker,
+});`
+          },
+          {
+            nodeId: "node-4",
+            edgeId: "edge-3-4",
+            theme: "cyan",
+            badge: "STEP 04 / 12 · 父 LLM 决策",
+            file: "src/agent/loop.ts:103-155",
+            title: "父 Agent Loop 调用 streamText 触发 spawn_agent",
+            subtitle: "父模型识别出 3 个独立调研对象，发出带 tasks[] 参数的 tool-call",
+            what: [
+              "每步开始先过步前防线 prepareContextForModel()，再调用 register.toAISDKFormat() 导出带权限与锁包装的工具集。",
+              "调用 AI SDK streamText()，消费 result.stream 事件。",
+              "收到 part.type === 'tool-call'（toolName: 'spawn_agent', input: { tasks: ['调研 Hono...', '调研 Fastify...', '调研 Express...'] }）。",
+              "执行循环检测 detect() 与 recordCall()，防止模型陷入重复死循环。"
+            ],
+            why: "<strong>父级只做拆解与调度：</strong>父 Agent 不亲自执行大量网页检索或文件读取，而是把 3 个独立子目标一次性打包交给 <code>spawn_agent</code>，避免父上下文被原始调研数据撑爆。",
+            telemetry: {
+              parentCtx: "1 msg + Step 1 推理中",
+              lock: "准备进入网关",
+              lockLevel: "",
+              conc: "0 / 3 (depth=0)",
+              concLevel: "",
+              childTools: "未创建"
+            },
+            runs: [
+              { label: "tool-call", status: "running", text: "spawn_agent({ tasks: [Hono, Fastify, Express] })" }
+            ],
+            code: `<span class="cmt">// src/agent/loop.ts:103-147</span>
+<span class="kw">const</span> tools = register.<span class="fn">toAISDKFormat</span>();
+<span class="kw">const</span> result = <span class="kw">await</span> <span class="fn">streamText</span>({ model, instructions, tools, messages: modelMessages });
+
+<span class="kw">for await</span> (<span class="kw">const</span> part <span class="kw">of</span> result.stream) {
+  <span class="kw">if</span> (part.type === <span class="str">"tool-call"</span>) {
+    hasToolCall = <span class="kw">true</span>;
+    <span class="kw">const</span> detection = <span class="fn">detect</span>(part.toolName, part.input);
+    <span class="fn">recordCall</span>(part.toolName, part.input);
+  }
+}`
+          },
+          {
+            nodeId: "node-5",
+            edgeId: "edge-4-5",
+            theme: "amber",
+            badge: "STEP 05 / 12 · 安全与锁网关",
+            file: "src/tools/registry.ts:98-183",
+            title: "ToolRegistry 执行 RBAC 校验、Pre-Hook 与获取独占锁",
+            subtitle: "AI SDK 自动调用包装后的 execute()，进入统一安全与并发控制层",
+            what: [
+              "角色权限二次校验：canUseTool(generationRole, 'spawn_agent')（owner/collaborator 放行，guest 拒绝）。",
+              "执行 hookPipeline.runPre('spawn_agent', input) 前置审计/拦截管线。",
+              "检查 spawn_agent.isConcurrencySafe === false → 调用 acquireExclusive() 获取全局独占锁（exclusiveLock = true）。"
+            ],
+            why: "<strong>隔离父级工具并发冲突：</strong>派发子 Agent 属于重型编排操作，父级通过独占锁保证当前不会与其它写文件/bash 工具交错执行；但这也引出了关键问题——<strong>子 Agent 内部不能再抢这把锁</strong>（见 Step 09）。",
+            telemetry: {
+              parentCtx: "等待 tool-result",
+              lock: "EXCLUSIVE LOCKED 🔒",
+              lockLevel: "warn",
+              conc: "0 / 3 (depth=0)",
+              concLevel: "",
+              childTools: "未创建"
+            },
+            runs: [
+              { label: "RBAC + PreHook", status: "completed", text: "role=owner 允许 · PreHook=allow" },
+              { label: "RWLock", status: "rejected", text: "exclusiveLock = true (父级持有独占锁)" }
+            ],
+            code: `<span class="cmt">// src/tools/registry.ts:115-157</span>
+<span class="kw">if</span> (!<span class="fn">canUseTool</span>(generationRole, toolName)) <span class="kw">return</span> <span class="str">"[拒绝执行]..."</span>;
+<span class="kw">if</span> (hookPipeline) { <span class="kw">const</span> pre = <span class="kw">await</span> hookPipeline.<span class="fn">runPre</span>(toolName, input); }
+
+<span class="kw">if</span> (isSafe) <span class="kw">await</span> registry.<span class="fn">acquireConcurrent</span>();
+<span class="kw">else</span> <span class="kw">await</span> registry.<span class="fn">acquireExclusive</span>(); <span class="cmt">// spawn_agent 走这里</span>
+<span class="kw">try</span> {
+  <span class="kw">const</span> raw = <span class="kw">await</span> <span class="fn">executeFn</span>(input);`
+          },
+          {
+            nodeId: "node-6",
+            edgeId: "edge-5-6",
+            theme: "cyan",
+            badge: "STEP 06 / 12 · 路由分发",
+            file: "src/tools/spawn-tools.ts:28-44",
+            title: "spawn_agent 工具路由：识别 tasks[] 进入并行模式",
+            subtitle: "获取实时 SpawnContext，并根据入参形态分流至 spawnParallel 或 spawnAgent",
+            what: [
+              "调用 getSpawnCtx() 获取当前模型、工具注册表、子 Agent 注册表、系统提示词构造器及 currentDepth=0。",
+              "检测到 input.tasks 是非空数组（3 个任务），将每个字符串映射为 { task } 请求对象。",
+              "调用 await spawnParallel(requests, ctx)，并准备把返回数组按 Markdown 标题拼接成统一文本。"
+            ],
+            why: "<strong>单工具统一入口：</strong>用一个 <code>spawn_agent</code> 工具同时覆盖「单任务委派 (task)」和「多任务并行 (tasks)」，减少 LLM 的工具选择负担和 Schema Token 占用。",
+            telemetry: {
+              parentCtx: "等待 tool-result",
+              lock: "EXCLUSIVE LOCKED 🔒",
+              lockLevel: "warn",
+              conc: "0 / 3 (准备派发 3 个)",
+              concLevel: "",
+              childTools: "未创建"
+            },
+            runs: [
+              { label: "spawn_agent", status: "running", text: "命中 input.tasks (len=3) → spawnParallel()" }
+            ],
+            code: `<span class="cmt">// src/tools/spawn-tools.ts:28-37</span>
+execute: <span class="kw">async</span> (input: { task?: <span class="kw">string</span>; tasks?: <span class="kw">string</span>[] }) =&gt; {
+  <span class="kw">const</span> ctx = <span class="fn">getSpawnCtx</span>();
+  <span class="kw">if</span> (input.tasks &amp;&amp; input.tasks.length &gt; <span class="num-lit">0</span>) {
+    <span class="kw">const</span> requests = input.tasks.<span class="fn">map</span>(t =&gt; ({ task: t }));
+    <span class="kw">const</span> results = <span class="kw">await</span> <span class="fn">spawnParallel</span>(requests, ctx);
+    <span class="kw">return</span> results.<span class="fn">map</span>((r, i) =&gt; <span class="str">\`## 子 Agent \${i + 1}: \${r.task.slice(0, 40)}\\n\\n\${r.result}\`</span>)
+      .<span class="fn">join</span>(<span class="str">'\\n\\n---\\n\\n'</span>);
+  }
+}`
+          },
+          {
+            nodeId: "node-7",
+            edgeId: "edge-6-7",
+            theme: "amber",
+            badge: "STEP 07 / 12 · 并发闸门",
+            file: "src/agents/spawn.ts:136-163",
+            title: "spawnParallel 计算可用并发槽位并 Promise.all 并发派发",
+            subtitle: "防止一次性派发过多子 Agent 打爆 API 限速或内存",
+            what: [
+              "读取 maxConcurrent (3) 与当前活跃任务数 activeCount (0)，算出剩余槽位 available = 3 - 0 = 3。",
+              "对请求数组切片：toRun = requests.slice(0, 3)，rejected = requests.slice(3)（本场景无溢出）。",
+              "使用 Promise.all(toRun.map((req, i) => spawnAgent(req, ctx, i))) 真正并行启动 3 个子 Agent，并分配不同终端颜色索引 i。"
+            ],
+            why: "<strong>可控的并行提效：</strong>3 个独立调研原本串行需要 3× 耗时，通过 <code>Promise.all</code> 并发压缩至约 1× 耗时；同时用 <code>available</code> 槽位切片做背压限流，超出部分直接返回拒绝说明而不拖垮系统。",
+            telemetry: {
+              parentCtx: "等待 Promise.all",
+              lock: "EXCLUSIVE LOCKED 🔒",
+              lockLevel: "warn",
+              conc: "槽位 3/3 已分配",
+              concLevel: "highlight",
+              childTools: "准备并发构建"
+            },
+            runs: [
+              { label: "Lane 1 (Cyan)", status: "running", text: "派发: 调研 Hono 性能与生态" },
+              { label: "Lane 2 (Yellow)", status: "running", text: "派发: 调研 Fastify 性能与生态" },
+              { label: "Lane 3 (Magenta)", status: "running", text: "派发: 调研 Express 性能与生态" }
+            ],
+            code: `<span class="cmt">// src/agents/spawn.ts:140-156</span>
+<span class="kw">const</span> maxConcurrent = ctx.agentRegistry.<span class="fn">getConfig</span>().maxConcurrent;
+<span class="kw">const</span> available = maxConcurrent - ctx.agentRegistry.<span class="fn">getActiveRuns</span>().length;
+<span class="kw">const</span> toRun = requests.<span class="fn">slice</span>(<span class="num-lit">0</span>, available);
+<span class="kw">const</span> rejected = requests.<span class="fn">slice</span>(available);
+
+<span class="kw">const</span> results = <span class="kw">await</span> Promise.<span class="fn">all</span>(
+  toRun.<span class="fn">map</span>(<span class="kw">async</span> (req, i) =&gt; ({ task: req.task, result: <span class="kw">await</span> <span class="fn">spawnAgent</span>(req, ctx, i) }))
+);`
+          },
+          {
+            nodeId: "node-8",
+            edgeId: "edge-7-8",
+            theme: "amber",
+            badge: "STEP 08 / 12 · 准入与登记",
+            file: "src/agents/registry.ts:16-31",
+            title: "canSpawn 深度/并发校验与 SubAgentRun 注册",
+            subtitle: "每个子 Agent 独立过检并登记运行态记录，纳入全局可观测视图",
+            what: [
+              "调用 ctx.agentRegistry.canSpawn(ctx.currentDepth)：校验 currentDepth (0) < maxSpawnDepth (1) 且 activeCount < maxConcurrent (3)。",
+              "生成唯一运行 ID：generateId() → 如 sub-1-k9a2、sub-2-k9a2、sub-3-k9a2。",
+              "构造 SubAgentRun（status: 'running', depth: currentDepth + 1 = 1, startedAt）并写入 agentRegistry.register(run)。"
+            ],
+            why: "<strong>防递归爆炸 + 状态追踪：</strong>即使未来允许子 Agent 再次 spawn，<code>depth</code> 计数也能在超过阈值时硬拒绝；同步登记到 <code>Map&lt;string, SubAgentRun&gt;</code>，使并发计数实时生效且 <code>/agents</code> 命令随时可见。",
+            telemetry: {
+              parentCtx: "等待 Promise.all",
+              lock: "EXCLUSIVE LOCKED 🔒",
+              lockLevel: "warn",
+              conc: "3 / 3 (depth=1)",
+              concLevel: "highlight",
+              childTools: "准备构建"
+            },
+            runs: [
+              { label: "sub-1 (depth=1)", status: "running", text: "Hono 调研 · status=running" },
+              { label: "sub-2 (depth=1)", status: "running", text: "Fastify 调研 · status=running" },
+              { label: "sub-3 (depth=1)", status: "running", text: "Express 调研 · status=running" }
+            ],
+            code: `<span class="cmt">// src/agents/registry.ts:16-31</span>
+<span class="fn">canSpawn</span>(currentDepth: <span class="kw">number</span>) {
+  <span class="kw">if</span> (currentDepth &gt;= <span class="kw">this</span>.config.maxSpawnDepth)
+    <span class="kw">return</span> { ok: <span class="kw">false</span>, reason: <span class="str">\`已达最大嵌套深度 \${this.config.maxSpawnDepth}\`</span> };
+  <span class="kw">if</span> (<span class="kw">this</span>.<span class="fn">getActiveRuns</span>().length &gt;= <span class="kw">this</span>.config.maxConcurrent)
+    <span class="kw">return</span> { ok: <span class="kw">false</span>, reason: <span class="str">\`已达最大并发数 \${this.config.maxConcurrent}\`</span> };
+  <span class="kw">return</span> { ok: <span class="kw">true</span> };
+}`
+          },
+          {
+            nodeId: "node-9",
+            edgeId: "edge-8-9",
+            theme: "emerald",
+            badge: "STEP 09 / 12 · 沙箱环境构建",
+            file: "src/agents/spawn.ts:51-68",
+            title: "创建独立上下文、注入子模式提示词与无锁工具导出",
+            subtitle: "子 Agent 架构中最关键的隔离与防死锁设计",
+            what: [
+              "初始化全新隔离的 messages = [{ role: 'user', content: request.task }]，完全不继承父 Agent 历史消息。",
+              "拼接子 Agent 专属系统提示词：[子 Agent 模式] 要求直接输出简洁结论，并鼓励单轮并行调用多个工具。",
+              "调用 ctx.registry.toAISDKFormatUnlocked(EXCLUDED_TOOLS)：绕过 ToolRegistry 读写锁，且剔除 spawn_agent。",
+              "创建 AbortController + setTimeout(() => ac.abort(), timeout) 守护超时边界。"
+            ],
+            why: "<strong>破解死锁 &amp; 彻底隔离：</strong>父级 <code>spawn_agent</code> 正持有独占锁，若子 Agent 调常规 <code>toAISDKFormat()</code> 必然死锁，所以必须用 <code>toAISDKFormatUnlocked()</code>；同时剔除 <code>spawn_agent</code> 从工具面杜绝递归，用空 <code>messages</code> 确保零上下文污染。",
+            telemetry: {
+              parentCtx: "1 msg (零污染)",
+              lock: "父独占 · 子无锁放行",
+              lockLevel: "highlight",
+              conc: "3 / 3 (depth=1)",
+              concLevel: "highlight",
+              childTools: "Unlocked · 无 spawn_agent"
+            },
+            runs: [
+              { label: "Child messages[]", status: "running", text: "3 份完全独立的 [{ role:'user', content: task }]" },
+              { label: "Excluded Tools", status: "completed", text: "Set(['spawn_agent']) 已剔除" }
+            ],
+            code: `<span class="cmt">// src/agents/spawn.ts:55-68</span>
+<span class="kw">const</span> messages: ModelMessage[] = [{ role: <span class="str">'user'</span>, content: request.task }];
+<span class="kw">const</span> system = ctx.<span class="fn">buildSystem</span>() +
+  <span class="str">'\\n\\n[子 Agent 模式] 直接完成任务并输出结论，保持简洁。尽可能并行调用多个工具...'</span>;
+
+<span class="cmt">// 关键：无锁导出防止与父级独占锁死锁，并剔除 spawn_agent 防止递归</span>
+<span class="kw">const</span> tools = ctx.registry.<span class="fn">toAISDKFormatUnlocked</span>(EXCLUDED_TOOLS);
+<span class="kw">const</span> timer = <span class="fn">setTimeout</span>(() =&gt; ac.<span class="fn">abort</span>(), timeout);`
+          },
+          {
+            nodeId: "node-10",
+            edgeId: "edge-9-10",
+            theme: "emerald",
+            badge: "STEP 10 / 12 · 子 ReAct 循环",
+            file: "src/agents/spawn.ts:70-98",
+            title: "子 Agent 独立执行 streamText 多步探索循环",
+            subtitle: "3 个子 Agent 各自并发搜索、抓取、分析，支持单轮并行工具调用与末步强制收口",
+            what: [
+              "在 while (step < maxSteps)（上限 30 步）中循环调用 streamText()，开启 providerOptions: { openai: { parallelToolCalls: true } }。",
+              "监听 result.fullStream：当出现 tool-call 时打印彩色标签 [Agent-i:sub-id] 调用 toolName(args)，并置 hasToolCall = true。",
+              "将本步 response.messages 追加到子 Agent 自己的 messages 数组。",
+              "若 !hasToolCall 说明模型已给出最终文字答案，立即 break；若走到最后一步（isLastStep），注入强制总结消息并将 toolChoice 设为 'none'。",
+              "finally 块中 clearTimeout(timer) 防止定时器泄漏。"
+            ],
+            why: "<strong>独立探索 + 确定性收敛：</strong>所有脏乱的搜索结果、网页原文都消化在子 Agent 的私有 <code>messages</code> 里；末步 <code>toolChoice: 'none'</code> 兜底确保子 Agent 不会因为步数耗尽而交白卷。",
+            telemetry: {
+              parentCtx: "1 msg (依然干净!)",
+              lock: "父独占 · 子并发执行",
+              lockLevel: "highlight",
+              conc: "3 / 3 执行 ReAct 中",
+              concLevel: "highlight",
+              childTools: "web_search / web_fetch 并行"
+            },
+            runs: [
+              { label: "[Agent-1:sub-1]", status: "running", text: "Step 2/30 · web_search('Hono benchmark')" },
+              { label: "[Agent-2:sub-2]", status: "running", text: "Step 2/30 · web_search('Fastify ecosystem')" },
+              { label: "[Agent-3:sub-3]", status: "running", text: "Step 2/30 · web_search('Express v5 perf')" }
+            ],
+            code: `<span class="cmt">// src/agents/spawn.ts:72-95</span>
+<span class="kw">while</span> (step &lt; maxSteps) {
+  step++;
+  <span class="kw">const</span> isLastStep = step === maxSteps;
+  <span class="kw">if</span> (isLastStep) messages.<span class="fn">push</span>({ role: <span class="str">'user'</span>, content: <span class="str">'请直接输出文字总结，不要再调用工具。'</span> });
+  <span class="kw">const</span> result = <span class="fn">streamText</span>({
+    model: ctx.model, system, tools,
+    toolChoice: isLastStep ? <span class="str">'none'</span> : <span class="str">'auto'</span>,
+    messages, maxRetries: <span class="num-lit">0</span>, abortSignal: ac.signal,
+    providerOptions: { openai: { parallelToolCalls: <span class="kw">true</span> } },
+  });
+  <span class="kw">for await</span> (<span class="kw">const</span> part <span class="kw">of</span> result.fullStream) { <span class="cmt">/* 记录 hasToolCall */</span> }
+  messages.<span class="fn">push</span>(...(<span class="kw">await</span> result.response).messages);
+  <span class="kw">if</span> (!hasToolCall) <span class="kw">break</span>;
+}`
+          },
+          {
+            nodeId: "node-11",
+            edgeId: "edge-10-11",
+            edgeExtra: "edge-return",
+            theme: "emerald",
+            badge: "STEP 11 / 12 · 收敛回传与释锁",
+            file: "src/agents/spawn.ts:103-118 · registry.ts:161-177",
+            title: "提取最终结论、标记完成、截断保护并释放独占锁",
+            subtitle: "子过程全部销毁，仅将压缩后的结论文本沿调用栈回传给父 Agent",
+            what: [
+              "反向查找子 messages 中最后一条 role === 'assistant' 消息，提取纯文本作为 result。",
+              "调用 ctx.agentRegistry.complete(runId, result) 将状态置为 completed 并记录 finishedAt。",
+              "spawnParallel 聚合 3 份结果返回给 spawn_agent，拼装为 Markdown 分节报告。",
+              "回到 ToolRegistry.toAISDKFormat()：调用 truncateResult(text, 3000)（超过 3000 字符按 Head 60% / Tail 40% 截断），执行 Post-Hook，并在 finally 中调用 releaseExclusive() 释放独占锁！"
+            ],
+            why: "<strong>Sub-Agent 的核心价值落地：</strong>探索过程可能消耗数万 Token，但回传到父级只剩一份 <code>≤ 3000</code> 字符的高密度结论摘要，实现「独立窗口探索 → 压缩回传 → 父上下文保持干净」的闭环。",
+            telemetry: {
+              parentCtx: "1 msg + 1 条压缩摘要",
+              lock: "UNLOCKED 🔓 (已释放)",
+              lockLevel: "",
+              conc: "0 / 3 (3 已完成)",
+              concLevel: "",
+              childTools: "已随作用域回收"
+            },
+            runs: [
+              { label: "sub-1 (Hono)", status: "completed", text: "✓ 820 字符结论" },
+              { label: "sub-2 (Fastify)", status: "completed", text: "✓ 910 字符结论" },
+              { label: "sub-3 (Express)", status: "completed", text: "✓ 760 字符结论 · 合计 ≤ 3000" }
+            ],
+            code: `<span class="cmt">// src/agents/spawn.ts:103-117 &amp; tools/registry.ts:161-177</span>
+<span class="kw">const</span> lastAssistant = [...messages].<span class="fn">reverse</span>().<span class="fn">find</span>(m =&gt; m.role === <span class="str">'assistant'</span>);
+ctx.agentRegistry.<span class="fn">complete</span>(runId, result);
+<span class="kw">return</span> result;
+
+<span class="cmt">// 返回到 ToolRegistry 网关后：</span>
+<span class="kw">let</span> output = <span class="fn">truncateResult</span>(text, maxChars); <span class="cmt">// 默认 3000 字符 Head 60% / Tail 40%</span>
+<span class="kw">finally</span> { registry.<span class="fn">releaseExclusive</span>(); } <span class="cmt">// 唤醒等待队列</span>`
+          },
+          {
+            nodeId: "node-12",
+            edgeId: "edge-11-12",
+            theme: "cyan",
+            badge: "STEP 12 / 12 · 汇总与观测",
+            file: "src/agent/loop.ts:196-247 · commands/agent.ts",
+            title: "父 Agent 综合 3 份摘要输出最终报告 · /agents 随时审计",
+            subtitle: "父 Loop 进入 Step 2 综合结论；用户可用 /agents 查看所有子 Agent 账本",
+            what: [
+              "父 agentLoop 收到 tool-result，将包含摘要的 stepResponse.messages 写入父 messages，更新 UsageTracker / Prompt Cache 统计与 Token 预算。",
+              "父 Agent 进入 Step 2，基于 3 份子结论直接生成结构化对比表格回复用户，且不再调用工具，跳出循环。",
+              "回合结束后执行 runPostTurn() 四级上下文治理，并落盘 SessionStore。",
+              "用户在终端输入 /agents，commands/agent.ts 遍历 agentRegistry.getAllRuns() 打印 ⟳/✓/✗ 状态、depth、摘要与并发配置。"
+            ],
+            why: "<strong>闭环与可观测性：</strong>父 Agent 用极低上下文成本完成了多维度深度对比；而 <code>SubAgentRegistry</code> + <code>/agents</code> 让后台并行执行的黑盒过程变得透明可查。",
+            telemetry: {
+              parentCtx: "4 msgs (干净紧凑)",
+              lock: "UNLOCKED 🔓",
+              lockLevel: "",
+              conc: "0 / 3 · 完成: 3 · 失败: 0",
+              concLevel: "",
+              childTools: "空闲"
+            },
+            runs: [
+              { label: "/agents 输出", status: "completed", text: "✓ sub-1 | ✓ sub-2 | ✓ sub-3 (活跃 0/3)" }
+            ],
+            code: `<span class="cmt">// src/commands/agent.ts:16-33</span>
+<span class="kw">for</span> (<span class="kw">const</span> r <span class="kw">of</span> runs) {
+  <span class="kw">const</span> icon = r.status === <span class="str">'running'</span> ? <span class="str">'⟳'</span> : r.status === <span class="str">'completed'</span> ? <span class="str">'✓'</span> : <span class="str">'✗'</span>;
+  console.<span class="fn">log</span>(<span class="str">\`    \${icon} \${r.id} (depth=\${r.depth}) — \${r.task.slice(0, 40)}\`</span>);
+}
+console.<span class="fn">log</span>(<span class="str">\`活跃: \${active.length}/\${config.maxConcurrent} | 完成: \${completed.length} | 失败: \${failed.length}\`</span>);`
+          }
+        ]
+      },
+
+      single: {
+        name: "单任务委派 (task)",
+        userPrompt: "帮我深入排查 src/context 目录下的压缩逻辑，只给我总结结论",
+        steps: [
+          {
+            nodeId: "node-1",
+            edgeId: null,
+            theme: "cyan",
+            badge: "STEP 01 / 08 · 装配",
+            file: "src/index.ts:116-131",
+            title: "初始化 SubAgentRegistry 与 spawn_agent",
+            subtitle: "配置 maxSpawnDepth=1、maxConcurrent=3 并挂载工具",
+            what: [
+              "创建全局 SubAgentRegistry，绑定 getSpawnCtx() 工厂函数。",
+              "注册 spawn_agent 工具到 ToolRegistry。"
+            ],
+            why: "为父 Agent 提供把「高上下文消耗的探索任务」外包给子上下文的能力。",
+            telemetry: { parentCtx: "0 msgs", lock: "UNLOCKED", lockLevel: "", conc: "0 / 3", concLevel: "", childTools: "未创建" },
+            runs: [{ label: "Registry", status: "completed", text: "就绪 (depth=0)" }],
+            code: `<span class="kw">const</span> agentRegistry = <span class="kw">new</span> <span class="fn">SubAgentRegistry</span>({ maxSpawnDepth: <span class="num-lit">1</span>, maxConcurrent: <span class="num-lit">3</span> });
+registry.<span class="fn">register</span>(<span class="fn">createSpawnTool</span>(agentRegistry, getSpawnCtx));`
+          },
+          {
+            nodeId: "node-4",
+            edgeId: "edge-3-4",
+            theme: "cyan",
+            badge: "STEP 02 / 08 · 父 LLM 决策",
+            file: "src/agent/loop.ts:110-150",
+            title: "父 Agent 发起单任务 spawn_agent({ task })",
+            subtitle: "识别到需要大量读文件排查，选择隔离到子 Agent 避免污染主对话",
+            what: [
+              "父模型发出 tool-call：spawn_agent({ task: '阅读 src/context 下所有文件，总结压缩管线逻辑' })。",
+              "注意此处传的是单数参数 task，而非数组 tasks。"
+            ],
+            why: "即使不需要并行，当某项探索需要读十几个大文件时，拆单子 Agent 也能有效防止父上下文爆仓。",
+            telemetry: { parentCtx: "1 msg", lock: "准备进入网关", lockLevel: "", conc: "0 / 3", concLevel: "", childTools: "未创建" },
+            runs: [{ label: "tool-call", status: "running", text: "spawn_agent({ task: '排查 src/context...' })" }],
+            code: `<span class="cmt">// 父模型生成的参数</span>
+{
+  <span class="str">"task"</span>: <span class="str">"阅读 src/context 下的压缩相关文件，总结触发条件和执行步骤"</span>
+}`
+          },
+          {
+            nodeId: "node-5",
+            edgeId: "edge-4-5",
+            theme: "amber",
+            badge: "STEP 03 / 08 · 工具网关",
+            file: "src/tools/registry.ts:115-157",
+            title: "权限检查、Pre-Hook 与获取独占锁",
+            subtitle: "spawn_agent 持有 ToolRegistry 独占锁",
+            what: [
+              "通过 canUseTool(role, 'spawn_agent') 与 hookPipeline.runPre()。",
+              "获取 acquireExclusive() 独占锁。"
+            ],
+            why: "确保父级工具执行顺序可控、审计完整。",
+            telemetry: { parentCtx: "等待结果", lock: "EXCLUSIVE LOCKED 🔒", lockLevel: "warn", conc: "0 / 3", concLevel: "", childTools: "未创建" },
+            runs: [{ label: "RWLock", status: "rejected", text: "exclusiveLock = true" }],
+            code: `<span class="kw">if</span> (!isSafe) <span class="kw">await</span> registry.<span class="fn">acquireExclusive</span>();`
+          },
+          {
+            nodeId: "node-6",
+            edgeId: "edge-5-6",
+            theme: "cyan",
+            badge: "STEP 04 / 08 · 单任务直达",
+            file: "src/tools/spawn-tools.ts:39-41",
+            title: "跳过 spawnParallel，直接调用 spawnAgent()",
+            subtitle: "input.tasks 为空，命中 if (input.task) 分支",
+            what: [
+              "createSpawnTool 检测到仅传入 input.task。",
+              "直接 return spawnAgent({ task: input.task }, ctx)，不再经过 spawnParallel 包装。"
+            ],
+            why: "单任务场景省去多余的 Markdown 多节拼接，直接透传子 Agent 的精炼结论。",
+            telemetry: { parentCtx: "等待结果", lock: "EXCLUSIVE LOCKED 🔒", lockLevel: "warn", conc: "0 / 3", concLevel: "", childTools: "准备创建" },
+            runs: [{ label: "Route", status: "running", text: "input.task → spawnAgent({ task }, ctx)" }],
+            code: `<span class="cmt">// src/tools/spawn-tools.ts:39-41</span>
+<span class="kw">if</span> (input.task) {
+  <span class="kw">return</span> <span class="fn">spawnAgent</span>({ task: input.task }, ctx);
+}`
+          },
+          {
+            nodeId: "node-8",
+            edgeId: "edge-7-8",
+            theme: "amber",
+            badge: "STEP 05 / 08 · 准入与登记",
+            file: "src/agents/spawn.ts:36-49",
+            title: "canSpawn(0) 通过并登记 sub-1",
+            subtitle: "depth 0 < 1, active 0 < 3，登记运行状态",
+            what: [
+              "ctx.agentRegistry.canSpawn(0) 返回 { ok: true }。",
+              "生成 runId = 'sub-1-xxxx'，登记 depth = 1, status = 'running'。"
+            ],
+            why: "统一纳入深度与并发治理账本。",
+            telemetry: { parentCtx: "1 msg", lock: "EXCLUSIVE LOCKED 🔒", lockLevel: "warn", conc: "1 / 3 (depth=1)", concLevel: "highlight", childTools: "准备构建" },
+            runs: [{ label: "sub-1", status: "running", text: "depth=1 · 排查 src/context" }],
+            code: `<span class="kw">const</span> { ok, reason } = ctx.agentRegistry.<span class="fn">canSpawn</span>(ctx.currentDepth);
+<span class="kw">if</span> (!ok) <span class="kw">return</span> <span class="str">\`[spawn] 拒绝: \${reason}\`</span>;
+ctx.agentRegistry.<span class="fn">register</span>(run);`
+          },
+          {
+            nodeId: "node-9",
+            edgeId: "edge-8-9",
+            theme: "emerald",
+            badge: "STEP 06 / 08 · 沙箱与无锁工具",
+            file: "src/agents/spawn.ts:55-68",
+            title: "构建隔离消息数组 & 无锁工具集",
+            subtitle: "调用 toAISDKFormatUnlocked(EXCLUDED_TOOLS) 避免与父独占锁死锁",
+            what: [
+              "创建独立 messages = [{ role: 'user', content: request.task }]。",
+              "导出无锁且不含 spawn_agent 的工具集（保留 glob、read_file、grep 等）。"
+            ],
+            why: "让子 Agent 可以自由、并行地读取多个本地源码文件，而不会卡死在父级独占锁上。",
+            telemetry: { parentCtx: "1 msg (干净)", lock: "父独占 · 子无锁", lockLevel: "highlight", conc: "1 / 3 (depth=1)", concLevel: "highlight", childTools: "glob / read_file / grep" },
+            runs: [{ label: "Sandbox", status: "running", text: "独立 messages[] + Unlocked Tools" }],
+            code: `<span class="kw">const</span> tools = ctx.registry.<span class="fn">toAISDKFormatUnlocked</span>(EXCLUDED_TOOLS);`
+          },
+          {
+            nodeId: "node-10",
+            edgeId: "edge-9-10",
+            theme: "emerald",
+            badge: "STEP 07 / 08 · 子 ReAct 探索",
+            file: "src/agents/spawn.ts:70-98",
+            title: "子 Agent 并行读文件并完成分析",
+            subtitle: "单轮并行 read_file 多个文件，消化数千行代码后总结",
+            what: [
+              "Step 1：子模型利用 parallelToolCalls 一次并行调用 glob + 多次 read_file。",
+              "Step 2：阅读完所有压缩代码，直接输出精炼的架构总结（hasToolCall=false），跳出循环。"
+            ],
+            why: "把上万 Token 的源码原文全部吸收在子上下文中，不让它们进入主对话历史。",
+            telemetry: { parentCtx: "1 msg (干净)", lock: "父独占 · 子执行中", lockLevel: "highlight", conc: "1 / 3 (Step 2/30)", concLevel: "highlight", childTools: "parallelToolCalls=true" },
+            runs: [{ label: "[Agent-1:sub-1]", status: "running", text: "并行 read_file(compressor.ts, context-pipeline.ts, defense.ts)" }],
+            code: `<span class="kw">const</span> result = <span class="fn">streamText</span>({
+  model: ctx.model, system, tools,
+  toolChoice: isLastStep ? <span class="str">'none'</span> : <span class="str">'auto'</span>,
+  providerOptions: { openai: { parallelToolCalls: <span class="kw">true</span> } },
+});`
+          },
+          {
+            nodeId: "node-11",
+            edgeId: "edge-10-11",
+            edgeExtra: "edge-return",
+            theme: "emerald",
+            badge: "STEP 08 / 08 · 回传并释锁",
+            file: "src/agents/spawn.ts:103-118",
+            title: "摘要回传父级、释放独占锁并输出最终答复",
+            subtitle: "父上下文仅增加几百字结论，而非几千行源码",
+            what: [
+              "提取子 Agent 最终文本，标记 agentRegistry.complete(runId, result)。",
+              "经过 truncateResult(3000) 保护与 releaseExclusive() 释锁后，返回给父 agentLoop。",
+              "父 Agent 直接润色呈现给用户。"
+            ],
+            why: "以极低的 Token 代价完成重度代码调研。",
+            telemetry: { parentCtx: "4 msgs (仅含结论)", lock: "UNLOCKED 🔓", lockLevel: "", conc: "0 / 3 (完成 1)", concLevel: "", childTools: "已回收" },
+            runs: [{ label: "sub-1", status: "completed", text: "✓ 已完成 · 压缩结论已回传" }],
+            code: `ctx.agentRegistry.<span class="fn">complete</span>(runId, result);
+<span class="kw">return</span> result; <span class="cmt">// 回到父级后自动 releaseExclusive()</span>`
+          }
+        ]
+      },
+
+      guard: {
+        name: "限流与超时降级",
+        userPrompt: "同时调研 5 个框架（超出并发 3），且其中 1 个触发超时中断",
+        steps: [
+          {
+            nodeId: "node-6",
+            edgeId: null,
+            theme: "amber",
+            badge: "GUARD 01 / 05 · 超额请求进入",
+            file: "src/tools/spawn-tools.ts:31-37",
+            title: "父 Agent 一次提交 5 个并行调研任务",
+            subtitle: "input.tasks.length = 5，但系统配置 maxConcurrent = 3",
+            what: [
+              "spawn_agent 收到 5 个并行子任务请求，全部交给 spawnParallel(requests, ctx) 处理。"
+            ],
+            why: "LLM 并不感知后端并发上限，必须由运行时调度层做硬性配额保护。",
+            telemetry: { parentCtx: "等待并行调度", lock: "EXCLUSIVE LOCKED 🔒", lockLevel: "warn", conc: "请求 5 > 上限 3", concLevel: "danger", childTools: "未创建" },
+            runs: [{ label: "Incoming", status: "rejected", text: "5 tasks 申请进入 (maxConcurrent=3)" }],
+            code: `<span class="kw">const</span> requests = input.tasks.<span class="fn">map</span>(t =&gt; ({ task: t })); <span class="cmt">// length = 5</span>
+<span class="kw">const</span> results = <span class="kw">await</span> <span class="fn">spawnParallel</span>(requests, ctx);`
+          },
+          {
+            nodeId: "node-7",
+            edgeId: "edge-6-7",
+            theme: "rose",
+            badge: "GUARD 02 / 05 · 并发槽位切片",
+            file: "src/agents/spawn.ts:140-161",
+            title: "spawnParallel 截断溢出任务：前 3 执行，后 2 拒绝",
+            subtitle: "available = 3，toRun = [0,1,2]，rejected = [3,4]",
+            what: [
+              "计算 available = maxConcurrent (3) - activeCount (0) = 3。",
+              "打印告警：请求 5 个子 Agent，但最大并发为 3，只执行前 3 个。",
+              "仅对前 3 个调用 Promise.all(spawnAgent)，对后 2 个直接拼接 `[spawn] 拒绝: 超出最大并发数 3，本次未执行`。"
+            ],
+            why: "<strong>优雅降级而非整体报错：</strong>不是一棍子打死全部 5 个任务，而是充分利用现有 3 个并发槽位，并清晰告知父 LLM 哪 2 个未执行，方便父 LLM 在下一轮补跑。",
+            telemetry: { parentCtx: "等待前 3 个完成", lock: "EXCLUSIVE LOCKED 🔒", lockLevel: "warn", conc: "3 / 3 (2 个被拒)", concLevel: "danger", childTools: "仅前 3 个启动" },
+            runs: [
+              { label: "Task 1..3", status: "running", text: "进入 Promise.all 执行" },
+              { label: "Task 4..5", status: "rejected", text: "[spawn] 拒绝: 超出最大并发数 3" }
+            ],
+            code: `<span class="cmt">// src/agents/spawn.ts:146-160</span>
+<span class="kw">const</span> toRun = requests.<span class="fn">slice</span>(<span class="num-lit">0</span>, available);
+<span class="kw">const</span> rejected = requests.<span class="fn">slice</span>(available);
+<span class="kw">for</span> (<span class="kw">const</span> r <span class="kw">of</span> rejected) {
+  results.<span class="fn">push</span>({ task: r.task, result: <span class="str">\`[spawn] 拒绝: 超出最大并发数 \${maxConcurrent}，本次未执行\`</span> });
+}`
+          },
+          {
+            nodeId: "node-8",
+            edgeId: "edge-7-8",
+            theme: "rose",
+            badge: "GUARD 03 / 05 · 嵌套深度拦截",
+            file: "src/agents/registry.ts:16-20",
+            title: "双重防嵌套：工具剔除 + canSpawn 深度校验",
+            subtitle: "防止子 Agent 再次派发孙 Agent 造成指数级成本爆炸",
+            what: [
+              "工具层：toAISDKFormatUnlocked(new Set(['spawn_agent'])) 直接隐藏 spawn_agent。",
+              "治理层：即便代码层面以 currentDepth=1 调用 spawnAgent，canSpawn(1) 也会因 1 >= maxSpawnDepth(1) 直接返回 `[spawn] 拒绝: 已达最大嵌套深度 1`。"
+            ],
+            why: "<strong>纵深防御（Defense in Depth）：</strong>提示词不可信，工具过滤 + 状态机校验双保险才能确保不会失控递归。",
+            telemetry: { parentCtx: "等待中", lock: "EXCLUSIVE LOCKED 🔒", lockLevel: "warn", conc: "3 / 3 (depth=1)", concLevel: "warn", childTools: "spawn_agent 已禁用" },
+            runs: [
+              { label: "canSpawn(1)", status: "error", text: "ok=false · 已达最大嵌套深度 1" }
+            ],
+            code: `<span class="cmt">// src/agents/registry.ts:16-19</span>
+<span class="fn">canSpawn</span>(currentDepth: <span class="kw">number</span>) {
+  <span class="kw">if</span> (currentDepth &gt;= <span class="kw">this</span>.config.maxSpawnDepth)
+    <span class="kw">return</span> { ok: <span class="kw">false</span>, reason: <span class="str">\`已达最大嵌套深度 \${this.config.maxSpawnDepth}\`</span> };`
+          },
+          {
+            nodeId: "node-10",
+            edgeId: "edge-9-10",
+            theme: "rose",
+            badge: "GUARD 04 / 05 · 超时中断",
+            file: "src/agents/spawn.ts:53,68,119-133",
+            title: "子 Agent #3 触发 AbortController 超时中断",
+            subtitle: "setTimeout 触发 ac.abort()，终止正在进行的 streamText 请求",
+            what: [
+              "定时器触发 ac.abort()，streamText 抛出 AbortError。",
+              "进入 catch 块：识别 isAbort = err.name === 'AbortError' || ac.signal.aborted。",
+              "调用 ctx.agentRegistry.fail(runId, `执行超时 (${timeout/1000}s)`) 将该子任务记为 error。"
+            ],
+            why: "<strong>避免单个慢任务拖死全局：</strong>通过 <code>AbortSignal</code> 透传到 AI SDK 网络流，超时立刻释放连接，不让父 Agent 无限挂起。",
+            telemetry: { parentCtx: "等待聚合", lock: "EXCLUSIVE LOCKED 🔒", lockLevel: "warn", conc: "2 完成 · 1 超时", concLevel: "danger", childTools: "AbortSignal 已触发" },
+            runs: [
+              { label: "sub-1 / sub-2", status: "completed", text: "✓ 正常完成" },
+              { label: "sub-3", status: "error", text: "✗ AbortError · 执行超时" }
+            ],
+            code: `<span class="cmt">// src/agents/spawn.ts:119-123</span>
+<span class="kw">catch</span> (err: <span class="kw">any</span>) {
+  <span class="kw">const</span> isAbort = err.name === <span class="str">'AbortError'</span> || ac.signal.aborted;
+  <span class="kw">const</span> errorMsg = isAbort ? <span class="str">\`执行超时 (\${timeout / 1000}s)\`</span> : (err.message || String(err));
+  ctx.agentRegistry.<span class="fn">fail</span>(runId, errorMsg);`
+          },
+          {
+            nodeId: "node-11",
+            edgeId: "edge-10-11",
+            edgeExtra: "edge-return",
+            theme: "emerald",
+            badge: "GUARD 05 / 05 · 部分结果打捞",
+            file: "src/agents/spawn.ts:124-133",
+            title: "超时打捞 [部分结果] 回传，绝不白跑",
+            subtitle: "反向检索子 messages 已有输出，优先返回已有进展并释放独占锁",
+            what: [
+              "若为超时中断，反向扫描子 messages 中是否已有 role === 'assistant' 的阶段性文本。",
+              "如果有，返回 `[部分结果] ${text}`；若完全没有，才返回 `[sub-agent 执行失败] ${errorMsg}`。",
+              "Promise.all 不会因为单个子任务异常而 reject（因为 spawnAgent 内部已 try/catch 兜底），全部 5 条结果（2 完成 + 1 部分结果 + 2 限流提示）安全回传父级并释放独占锁。"
+            ],
+            why: "<strong>故障隔离（Bulkhead 舱壁模式）：</strong>单个子 Agent 失败不会导致整个 <code>Promise.all</code> 崩溃，其他已完成的子任务成果和超时前的部分成果都能完整保留给父 Agent。",
+            telemetry: { parentCtx: "收到 5 条结构化回执", lock: "UNLOCKED 🔓", lockLevel: "", conc: "0 / 3 · 完成 2 · 失败 1", concLevel: "", childTools: "全部清理完成" },
+            runs: [
+              { label: "sub-1 / sub-2", status: "completed", text: "✓ 完整结论" },
+              { label: "sub-3", status: "rejected", text: "[部分结果] 已打捞已有分析" },
+              { label: "Task 4..5", status: "error", text: "[spawn] 拒绝: 超出最大并发" }
+            ],
+            code: `<span class="cmt">// src/agents/spawn.ts:124-133</span>
+<span class="kw">if</span> (isAbort) {
+  <span class="kw">const</span> partial = [...messages].<span class="fn">reverse</span>().<span class="fn">find</span>(m =&gt; m.role === <span class="str">'assistant'</span>);
+  <span class="kw">if</span> (partial &amp;&amp; text) <span class="kw">return</span> <span class="str">\`[部分结果] \${text}\`</span>;
+}
+<span class="kw">return</span> <span class="str">\`[sub-agent 执行失败] \${errorMsg}\`</span>;`
+          }
+        ]
+      }
+    };
+
+    let currentScenarioKey = "parallel";
+    let currentStepIdx = 0;
+    let playTimer = null;
+
+    const btnPrev = document.getElementById("btnPrev");
+    const btnNext = document.getElementById("btnNext");
+    const btnPlay = document.getElementById("btnPlay");
+    const btnReset = document.getElementById("btnReset");
+    const speedSelect = document.getElementById("speedSelect");
+    const timelineStrip = document.getElementById("timelineStrip");
+
+    function getSteps() {
+      return SCENARIOS[currentScenarioKey].steps;
+    }
+
+    function stopAutoPlay() {
+      if (playTimer) {
+        clearInterval(playTimer);
+        playTimer = null;
+      }
+      btnPlay.textContent = "▶ 自动演示";
+    }
+
+    function startAutoPlay() {
+      stopAutoPlay();
+      const steps = getSteps();
+      if (currentStepIdx >= steps.length - 1) {
+        currentStepIdx = 0;
+        render();
+      }
+      btnPlay.textContent = "⏸ 暂停演示";
+      playTimer = setInterval(() => {
+        const s = getSteps();
+        if (currentStepIdx < s.length - 1) {
+          currentStepIdx++;
+          render();
+        } else {
+          stopAutoPlay();
+        }
+      }, Number(speedSelect.value));
+    }
+
+    function buildTimeline() {
+      const steps = getSteps();
+      timelineStrip.innerHTML = "";
+      steps.forEach((step, idx) => {
+        const chip = document.createElement("button");
+        chip.className = "step-chip";
+        chip.innerHTML = `<span class="num">${String(idx + 1).padStart(2, "0")}</span><span>${step.title.slice(0, 14)}${step.title.length > 14 ? "…" : ""}</span>`;
+        chip.addEventListener("click", () => {
+          stopAutoPlay();
+          currentStepIdx = idx;
+          render();
+        });
+        timelineStrip.appendChild(chip);
+      });
+    }
+
+    function clearSvgStates() {
+      document.querySelectorAll(".flow-node").forEach(n => {
+        n.classList.remove("active", "active-amber", "active-emerald", "active-rose", "visited");
+      });
+      document.querySelectorAll(".edge-path").forEach(e => {
+        e.classList.remove("active", "active-amber", "active-emerald", "active-rose", "visited");
+        e.setAttribute("marker-end", "url(#arrow-dim)");
+      });
+    }
+
+    function applyThemeClass(el, theme, isEdge) {
+      if (theme === "amber") {
+        el.classList.add("active-amber");
+        if (isEdge) el.setAttribute("marker-end", "url(#arrow-amber)");
+      } else if (theme === "emerald") {
+        el.classList.add("active-emerald");
+        if (isEdge) el.setAttribute("marker-end", "url(#arrow-emerald)");
+      } else if (theme === "rose") {
+        el.classList.add("active-rose");
+        if (isEdge) el.setAttribute("marker-end", "url(#arrow-rose)");
+      } else {
+        el.classList.add("active");
+        if (isEdge) el.setAttribute("marker-end", "url(#arrow-cyan)");
+      }
+    }
+
+    function render() {
+      const steps = getSteps();
+      const step = steps[currentStepIdx];
+      clearSvgStates();
+
+      // Mark visited nodes & edges up to currentStepIdx
+      for (let i = 0; i < currentStepIdx; i++) {
+        const prev = steps[i];
+        const pn = document.getElementById(prev.nodeId);
+        if (pn) pn.classList.add("visited");
+        if (prev.edgeId) {
+          const pe = document.getElementById(prev.edgeId);
+          if (pe) {
+            pe.classList.add("visited");
+            pe.setAttribute("marker-end", "url(#arrow-cyan)");
+          }
+        }
+      }
+
+      // Active node & edge
+      const activeNode = document.getElementById(step.nodeId);
+      if (activeNode) applyThemeClass(activeNode, step.theme, false);
+
+      if (step.edgeId) {
+        const activeEdge = document.getElementById(step.edgeId);
+        if (activeEdge) applyThemeClass(activeEdge, step.theme, true);
+      }
+      if (step.edgeExtra) {
+        const extraEdge = document.getElementById(step.edgeExtra);
+        if (extraEdge) applyThemeClass(extraEdge, "emerald", true);
+      }
+
+      // Timeline chips
+      Array.from(timelineStrip.children).forEach((chip, idx) => {
+        chip.classList.toggle("active", idx === currentStepIdx);
+        chip.classList.toggle("visited", idx < currentStepIdx);
+        if (idx === currentStepIdx) {
+          chip.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+        }
+      });
+
+      // Telemetry
+      document.getElementById("valParentCtx").textContent = step.telemetry.parentCtx;
+      document.getElementById("valLock").textContent = step.telemetry.lock;
+      document.getElementById("valConc").textContent = step.telemetry.conc;
+      document.getElementById("valChildTools").textContent = step.telemetry.childTools;
+
+      const mLock = document.getElementById("mLock");
+      mLock.className = "metric-box " + (step.telemetry.lockLevel || "");
+      const mConc = document.getElementById("mConc");
+      mConc.className = "metric-box " + (step.telemetry.concLevel || "");
+
+      // Inspector
+      const badge = document.getElementById("inspBadge");
+      badge.textContent = step.badge;
+      badge.className = "step-badge " + (step.theme === "cyan" ? "" : step.theme);
+
+      document.getElementById("inspFile").textContent = step.file;
+      document.getElementById("inspTitle").textContent = step.title;
+      document.getElementById("inspSubtitle").textContent = step.subtitle;
+
+      const whatEl = document.getElementById("inspWhat");
+      whatEl.innerHTML = step.what.map(item => `<li>${item}</li>`).join("");
+
+      document.getElementById("inspWhy").innerHTML = step.why;
+      document.getElementById("inspCode").innerHTML = step.code;
+
+      const stateEl = document.getElementById("inspState");
+      stateEl.innerHTML = step.runs.map(r => `
+        <div class="run-row">
+          <span><strong>${r.label}</strong> · ${r.text}</span>
+          <span class="run-status ${r.status}">${r.status.toUpperCase()}</span>
+        </div>
+      `).join("");
+
+      // Buttons
+      btnPrev.disabled = currentStepIdx === 0;
+      btnNext.disabled = currentStepIdx === steps.length - 1;
+    }
+
+    // Event bindings
+    btnPrev.addEventListener("click", () => {
+      stopAutoPlay();
+      if (currentStepIdx > 0) {
+        currentStepIdx--;
+        render();
+      }
+    });
+
+    btnNext.addEventListener("click", () => {
+      stopAutoPlay();
+      if (currentStepIdx < getSteps().length - 1) {
+        currentStepIdx++;
+        render();
+      }
+    });
+
+    btnPlay.addEventListener("click", () => {
+      if (playTimer) stopAutoPlay();
+      else startAutoPlay();
+    });
+
+    btnReset.addEventListener("click", () => {
+      stopAutoPlay();
+      currentStepIdx = 0;
+      render();
+    });
+
+    speedSelect.addEventListener("change", () => {
+      if (playTimer) startAutoPlay();
+    });
+
+    document.querySelectorAll(".scenario-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        stopAutoPlay();
+        document.querySelectorAll(".scenario-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentScenarioKey = btn.dataset.scenario;
+        currentStepIdx = 0;
+        buildTimeline();
+        render();
+      });
+    });
+
+    // Click SVG node -> jump to matching step in current scenario
+    document.querySelectorAll(".flow-node").forEach(node => {
+      node.addEventListener("click", () => {
+        const steps = getSteps();
+        const foundIdx = steps.findIndex(s => s.nodeId === node.id);
+        if (foundIdx !== -1) {
+          stopAutoPlay();
+          currentStepIdx = foundIdx;
+          render();
+        }
+      });
+    });
+
+    // Keyboard shortcuts
+    window.addEventListener("keydown", (e) => {
+      if (e.target.tagName === "SELECT" || e.target.tagName === "INPUT") return;
+      if (e.key === "ArrowRight") {
+        stopAutoPlay();
+        if (currentStepIdx < getSteps().length - 1) {
+          currentStepIdx++;
+          render();
+        }
+      } else if (e.key === "ArrowLeft") {
+        stopAutoPlay();
+        if (currentStepIdx > 0) {
+          currentStepIdx--;
+          render();
+        }
+      } else if (e.code === "Space") {
+        e.preventDefault();
+        if (playTimer) stopAutoPlay();
+        else startAutoPlay();
+      }
+    });
+
+    // Init
+    buildTimeline();
+    render();
+  </script>
+</body>
+</html>
