@@ -5,6 +5,7 @@
   "type": "module",
   "main": "index.js",
   "scripts": {
+    "init": "tsx src/index.ts init",
     "dev": "tsx watch src/index.ts",
     "start": "tsx src/index.ts",
     "continue": "tsx src/index.ts --continue"
@@ -29,7 +30,8 @@
     "dotenv": "^18.0.10",
     "fast-glob": "^3.3.3",
     "sqlite-vec": "^0.1.9",
-    "turndown": "^7.2.5"
+    "turndown": "^7.2.5",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",

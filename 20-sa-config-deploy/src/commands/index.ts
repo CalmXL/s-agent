@@ -29,7 +29,7 @@ export interface CommandContext {
   skillLoader?: SkillLoader;
   activeSkills?: Set<string>;
   [key: string]: any;
-  vectorStore: SqliteVectorStore;
+  vectorStore?: SqliteVectorStore;
 }
 
 export type CommandHandler = (
